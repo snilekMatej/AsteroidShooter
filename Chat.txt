@@ -1,0 +1,32 @@
+My game idea:
+
+I want a simple asteroid shooter game that is sort of 3D.
+The game is in space and there are asteroids that the player can avoid or shoot.
+Player has limited amunition for a period of time. Every 5 seconds the player gets 2 more amunition.
+Player shoots in the center of the screen (indicated by crosshair)
+
+Player can move left right up and down by WASD or arrows.
+The movement is done through the asteroids being rotated in 3D matrix. This matrix is containing only the asteroids. There are at max 40 asteroids and at least 20 asteroids on the screen.
+Asteroid will be an image if possible to scale it, or it will be a circle for simplicity at first.
+Each asteroid has (XYZ position; int health)
+health is how many shots are required to explode the asteroid. Health also indicates, what texture to use. Once the health is <= 0 then there will be 3-5 frames of explosion at that position, indicated by negative health as image ID. Once the last frame rolls, the asteroid is removed.
+Player accumulates score by shooting asteroids: 1000 Score for asteroid. And 1 score per 0.05 seconds. Starter speed is 10 units per second. matrix size is 1000x1000x1000 -> x in range (0, 1000); y and z in range (-500, 500). if asteroid x < 10 -> check collision ( asteroid in view: Screen width = 460x320 ). Then if there are less then 20 asteroids on the screen. One out of view is removed and new one generates in this matrix with the furthest possible distance: x = 1000. Initial x of the asteroids can be only 500 - 1000 when game runs.
+Player movement: 2 options: 1. rotating the position of the asteroids. 2. Moving the player in that direction (no rotation)
+I want rotation! (x, y = x*cos(1) + y*sin(1), x*sin(-1) + y*cos(1))
+but for all directions.
+when asteroid is inside the window when too close to the player. The player dies. And game stops.
+Game can be restart by pressing P-key. I want the player to see their high score BUT only for the instance for now. Later, I would like to create a json for the player that contains theyer nickname, highscore, timelived, statistics, ...
+And If the time will allow, I would like there to be global highscore later.
+Now just show the current high score. No nickname.
+...
+Then There is nothing to add. Just make the game.
+I have to make it in .js and I have little experience of programming in it. Now I would like to ask a few questions about the code structure before I dive in and before I start coding.
+1: What library should I use for rendering the image? Canvas, ...?
+2: Should I create the game in one file or multiple?
+3: Should I create helper functions or just build the program?
+4: This is a school project that has to be done in 2 days. Is this possible to do in that time.
+5: Requirement is to have this Accessible online. Can I do that? (I have personal GitHub account. I would like to do that through that).
+6: I will want to use an image of an asteroid and I would like to have the visual part look like from retro 3D games. similar colors, can that be taken into consideration here as well?
+7: I will use VCS. Can you help with setting up the project.
+
+Let's do this.

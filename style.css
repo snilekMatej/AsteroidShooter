@@ -1,0 +1,21 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: #68C;
+}
+
+canvas {
+    flex-shrink: 0;
+    box-sizing: content-box;
+    background-color: #459;
+    border: 6px solid #347;
+    image-rendering: pixelated;
+}
