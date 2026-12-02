@@ -1,3 +1,4 @@
+import { Textures } from "./textures.js";
 import { Config } from "./config.js";
 import { Asteroid } from "./asteroid.js";
 import { Input } from "./input.js";
@@ -267,8 +268,11 @@ export class Game {
         const position = project(asteroid.x, asteroid.y, asteroid.z);
         const radius = Config.ASTEROID_RADIUS * position.scale;
         if (asteroid.health > 0) {
-            const colors = ["#555", "#999", "#DDD"];
-            this.renderer.circle(position.x, position.y, radius, colors[asteroid.health - 1]);
+            //const colors = ["#555", "#999", "#DDD"];
+            //this.renderer.circle(position.x, position.y, radius, colors[asteroid.health - 1]);
+
+            // TEMPI
+            this.renderer.imageAtCenter(Textures.asteroid1, position.x, position.y, radius * 2, radius * 2);
         }
         else {
             this.drawExplosion(position.x, position.y, radius, -asteroid.health);

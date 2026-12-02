@@ -53,6 +53,9 @@ export class Renderer {
     image(image, x, y, width, height) {
         this.ctx.drawImage(image, x, y, width, height);
     }
+    imageAtCenter(image, x, y, width, height) {
+        this.image(image, x - width / 2, y - height / 2, width, height);
+    }
 };
 
 console.log("renderer.js loaded");

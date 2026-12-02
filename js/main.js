@@ -5,10 +5,12 @@ import "./asteroid.js";
 import "./renderer.js";
 import "./game.js";
 
+import { Textures } from "./textures.js";
 import { Config } from "./config.js";
 import { Renderer } from "./renderer.js";
 import { Game } from "./game.js";
 
+await Textures.load();
 const renderer = new Renderer();
 const game = new Game(renderer);
 
