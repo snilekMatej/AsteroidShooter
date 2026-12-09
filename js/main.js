@@ -5,7 +5,7 @@ import "./asteroid.js";
 import "./renderer.js";
 import "./game.js";
 
-import { Config } from "./config.js";
+import { Config } from "./config.js"; // REMOVE?
 import { Renderer } from "./renderer.js";
 import { Game } from "./game.js";
 
@@ -15,6 +15,10 @@ const game = new Game(renderer);
 let lastTime = performance.now();
 let totalTime = 0;
 
+/**
+ * ???
+ * @param {number} currentTime - the time since the last page reload
+ */
 function gameLoop(currentTime) {
     const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.1);
     lastTime = currentTime;

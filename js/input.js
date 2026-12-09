@@ -1,3 +1,8 @@
+// window.addEventListener is used to ensure that the script runs after the DOM is fully loaded.
+
+/**
+ * Input class handles keyboard input for the game.
+ */
 export class Input {
     constructor() {
         this.keys = {};
@@ -16,12 +21,26 @@ export class Input {
         });
         this.pressedKeys = {};
     }
+    /**
+     * Checks if a specified key is currently held down.
+     * @param {KeyType} key  - The key to check.
+     * @returns {boolean} - True if the key is held down.
+     */
     isKeyDown(key) {
         return this.keys[key] === true;
     }
+    /**
+     * Checks if a specified key was pressed since last update.
+     * @param {KeyType} key - The key to check.
+     * @returns {boolean} - True if the key was pressed since last update.
+     */
     wasPressed(key) {
         return this.pressedKeys[key] === true;
     }
+    /**
+     * Updates the input state, clearing the pressed keys.
+     * This should be called once per frame.
+     */
     update() {
         this.pressedKeys = {};
     }

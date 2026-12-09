@@ -1,3 +1,17 @@
+/**
+ * Settings of the game:
+ * - Display
+ * - World
+ * - Asteroids
+ * - Spawning
+ * - Player
+ * - Difficulty
+ * - Ammunition
+ * - Laser
+ * - Score
+ * - Projection
+ * - Explosion
+ */
 export const Config = {
     // Display
     WIDTH: 460,
