@@ -11,9 +11,22 @@ for (const [name, choices] of Object.entries(Config.MENU)) {
 const renderer = new Renderer();
 const input = new Input();
 let highScore = 0;
-menu.addEventListener("submit", (event) => {
+const start = menu.querySelector("button");
+menu.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (start.disabled) return;
     const settings = menuSettings(Object.fromEntries(new FormData(menu)));
+    start.disabled = true;
+    try {
+        await renderer.loadCockpit(settings.color);
+    } catch (error) {
+        console.error(error);
+        start.textContent = "Assets unavailable - Retry";
+        return;
+    } finally {
+        start.disabled = false;
+    }
+    start.textContent = "START GAME";
     input.update();
     const game = new Game(renderer, settings, input);
     game.highScore = highScore;

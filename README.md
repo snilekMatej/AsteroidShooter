@@ -67,6 +67,10 @@ Choose a ship color to change the cockpit trim. Each green hull segment
 represents one hit point. Red marks damage and grey marks unused capacity.
 Unlimited health lights all ten segments.
 
+The horizontal AMMO gauge shows one segment per round. Unlimited ammo
+keeps it full and None leaves it empty. The green strips on both guns
+show progress toward the next refill. The warning lamps stay unlit.
+
 One second after a fatal hit, press R to restart or Space to return to the
 menu. Both preserve the session high score until the page reloads.
 
@@ -83,3 +87,14 @@ after the same one-second delay.
 
 Edit the MENU section of js/config.js to change choices and values.
 The first choice for each setting is selected by default.
+
+## Bitmap fonts
+
+Both PNGs in `assets/fonts/` use white glyphs on transparency. Tint them with
+the desired foreground color. Coordinates start at the upper left.
+
+- `ascii_dos.png` holds 256 cells of 8 x 14 pixels in a 16 x 16 grid.
+  For byte code n, use column n % 16 and row floor(n / 16).
+  Extended characters use DOS byte indices, not Unicode code points.
+- `digits_atlas.png` has one row of 10 x 15 pixel cells in order 0123456789
+  followed by a colon. Each cell reserves the final column for spacing.

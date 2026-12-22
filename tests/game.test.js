@@ -96,7 +96,15 @@ test("hard mode keeps accelerating faster late in a run", () => {
     assert.ok(hard.speed > normal.speed);
 });
 
-import { drawCockpit, fireFrame } from "../js/cockpit.js";
+import { drawCockpit, fireFrame, muzzles } from "../js/cockpit.js";
+
+test("both laser origins sit on the line from their mount to the crosshair", () => {
+    for (const [i, mountX] of [129, 331].entries()) {
+        const [x, y] = muzzles[i];
+        const expectedX = 230 + (mountX - 230) * (y - 160) / (266 - 160);
+        assert.ok(Math.abs(x - expectedX) <= 0.5);
+    }
+});
 
 test("flash, four ignition frames, then seven repeating flame frames", () => {
     assert.deepEqual(Array.from({ length: 19 }, (_, i) => fireFrame(i * 0.16)),
@@ -125,7 +133,7 @@ test("unlimited hull fills all ten segments and death shows delayed commands", (
     const calls = [];
     game.renderer = new Proxy({}, { get: (_, method) => (...args) => calls.push([method, ...args]) });
     game.draw();
-    assert.equal(calls.filter(call => call.includes("#88ff88")).length, 10);
+    assert.equal(calls.filter(call => call[0] === "rect" && call[1] === 418 && call.includes(Config.GAUGE_ON)).length, 10);
     game.health = 1;
     impact(game);
     game.draw();
@@ -181,14 +189,16 @@ test("cockpit uses each ship color and fills the vertical hull from below", () =
         const labels = [];
         drawCockpit({
             text(value, x, y, ink) {
-                assert.equal(ink, color);
+                assert.equal(ink, "#FFFFFF");
                 labels.push(value);
             },
-            cockpitFrame(points, fill) {
-                if (fill !== color) backgrounds.add(fill);
+            number(value, x, y, ink) { assert.equal(ink, color); },
+            cockpit: color,
+            image(sprite) {
+                backgrounds.add(sprite);
             },
             rect(x, y, w, h, fill) {
-                if (fill === "#88ff88") bars.push([x, y]);
+                if (x === 418 && fill === Config.GAUGE_ON) bars.push([x, y]);
             }
         }, game);
         assert.equal(labels.at(-1), "HULL");
@@ -265,9 +275,10 @@ test("all three explosion types play five frames left to right on kills and impa
             const atlas = { complete: true, naturalWidth: 320 };
             const calls = [];
             const renderer = Object.assign(Object.create(Renderer.prototype), {
+                text() {}, number() {},
                 explosionAtlas: atlas,
                 canvas: { width: Config.WIDTH, height: Config.HEIGHT },
-                ctx: new Proxy({ drawImage: (...args) => calls.push(args) },
+                ctx: new Proxy({ drawImage: (...args) => { if (args[0] === atlas) calls.push(args); } },
                     { get: (target, key) => target[key] ?? (() => {}) })
             });
             game.renderer = renderer;
@@ -317,3 +328,107 @@ for (const [label, rate] of Object.entries(Config.MENU.braking)) {
         assert.equal(game.settings.braking, rate);
     });
 }
+
+test("ammo gauge and both recharge strips follow the selected capacity", () => {
+    for (const ammo of Object.values(Config.MENU.ammo)) {
+        const game = setup({ ammo });
+        const rects = [];
+        const renderer = { image() {}, text() {}, number() {}, rect: (...args) => rects.push(args) };
+        game.shoot();
+        game.ammoTimer = Config.AMMO_REGEN_INTERVAL / 2;
+        drawCockpit(renderer, game);
+        const gauge = rects.filter(([, y]) => y === 301);
+        const count = ammo === 0 || ammo === Infinity ? 10 : ammo;
+        assert.equal(gauge.length, count);
+        assert.equal(gauge.filter(r => r[4] === Config.GAUGE_ON).length,
+            ammo === Infinity ? 10 : Math.max(0, ammo - 1));
+        const lights = rects.filter(r => r[2] === 7 && r[3] === 1);
+        assert.equal(lights.length, 6 * (ammo === 0 ? 0 : ammo === Infinity ? 5 : 2));
+        for (const [x,y] of lights) {
+            assert.ok(lights.some(([a,b]) => a === 460 - x - 7 && y === b));
+        }
+    }
+});
+
+test("each menu color has a native-size cockpit PNG", () => {
+    for (const name of Object.keys(Config.MENU.color)) {
+        const png = readFileSync(new URL(`../assets/sprites/cockpit_${name.toLowerCase()}.png`, import.meta.url));
+        assert.equal(png.readUInt32BE(16), Config.WIDTH);
+        assert.equal(png.readUInt32BE(20), Config.HEIGHT);
+    }
+});
+
+test("DOS atlas uses the original 16 by 16 layout and integer scaling", () => {
+    const png = readFileSync(new URL("../assets/fonts/ascii_dos.png", import.meta.url));
+    assert.equal(png.readUInt32BE(16), 128);
+    assert.equal(png.readUInt32BE(20), 224);
+    const calls = [];
+    const renderer = Object.assign(Object.create(Renderer.prototype), {
+        font: {}, ctx: { drawImage: (...args) => calls.push(args) }
+    });
+    renderer.text("A", 100, 50, "#FFFFFF", 2);
+    assert.deepEqual(calls[0], [renderer.font, 8, 56, 8, 14, 92, 36, 16, 28]);
+});
+
+test("seven-segment clock colon and long scores stay within the instrument", () => {
+    const png = readFileSync(new URL("../assets/fonts/digits_atlas.png", import.meta.url));
+    assert.equal(png.readUInt32BE(16), 110);
+    assert.equal(png.readUInt32BE(20), 15);
+    const calls = [];
+    const renderer = Object.assign(Object.create(Renderer.prototype), {
+        digits: {}, ctx: { drawImage: (...args) => calls.push(args) }
+    });
+    renderer.number("07:24", 53, 49, "#FFFFFF", 62);
+    assert.deepEqual(calls.map(call => call[1]), [0,70,100,20,40]);
+    calls.length = 0;
+    renderer.number("20475189", 418, 68, "#FFFFFF", 60);
+    assert.ok(calls.every(([, , , , , x, , width]) => x >= 388 && x + width <= 448));
+});
+
+test("both laser beams use the selected color and a white core", () => {
+    for (const color of Config.SHIP_COLORS) {
+        const game = setup({ color });
+        const colors = [];
+        game.renderer = { polygon: (_, ink) => colors.push(ink) };
+        game.shoot();
+        game.drawLasers();
+        assert.deepEqual(colors, [color, "#FFFFFF", color, "#FFFFFF"]);
+    }
+});
+
+test("only a depleted finite magazine heats the muzzle until refill", () => {
+    const game = setup({ ammo: 3 });
+    function overlay(game) {
+        let image;
+        drawCockpit({ cockpit: "cold", hotCockpit: "hot", image: sprite => image = sprite,
+            rect() {}, text() {}, number() {} }, game);
+        return image;
+    }
+    game.shoot();
+    game.shoot();
+    assert.equal(overlay(game), "cold");
+    game.shoot();
+    assert.equal(overlay(game), "hot");
+    game.handleAmmo(Config.AMMO_REGEN_INTERVAL);
+    assert.equal(overlay(game), "cold");
+    for (const ammo of [0, Infinity]) {
+        const special = setup({ ammo });
+        special.shoot();
+        assert.equal(overlay(special), "cold");
+    }
+});
+
+test("score windows keep six full-size digits and scale longer values", () => {
+    for (const length of [6, 7, 8, 9]) {
+        const calls = [];
+        const renderer = Object.assign(Object.create(Renderer.prototype), {
+            digits: {}, ctx: { drawImage: (...args) => calls.push(args) }
+        });
+        renderer.number("9".repeat(length), 418, 43, "#FFFFFF", 60);
+        assert.equal(calls.length, length);
+        for (const [, , , , , x, , w, h] of calls) {
+            assert.ok(x >= 388 && x + w <= 448);
+            assert.ok(length === 6 ? h === 15 : h < 15);
+        }
+    }
+});

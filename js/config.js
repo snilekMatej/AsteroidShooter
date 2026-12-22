@@ -52,6 +52,19 @@ export const Config = {
     MAX_SPAWN_INTERVAL: 0.1,
     SPAWN_POOL: [1, 1, 1, 1, 2, 2, 2, 3, 3],
 
+    // Bitmap font cell sizes in native pixels
+    FONT_CELL: { width: 8, height: 14 },
+    DIGIT_CELL: { width: 10, height: 15 },
+    GAME_OVER_SCALE: 4,
+
+    // Cockpit
+    HULL_SEGMENTS: 10,
+    AMMO_DISPLAY_DEFAULT: 10,
+    CHARGE_SEGMENTS: 5,
+    GAUGE_ON: "#55FF55",
+    GAUGE_EMPTY: "#555555",
+    GAUGE_DAMAGE: "#AA0000",
+
     // Player
     RESTART_DELAY: 1,
     ROTATION_SPEED: Math.PI / 12,
@@ -70,8 +83,9 @@ export const Config = {
 
     // Laser
     LASER_FRAME_DURATION: 0.02,
-    LASER_COLOR: "#4E7",
-    LASER_CORE_COLOR: "#DFD",
+    LASER_CORE_COLOR: "#FFFFFF",
+    MUZZLE_SHADOW: "#AA0000",
+    MUZZLE_HIGHLIGHT: "#FF5555",
     LASER_START_WIDTH: 6,
     LASER_END_WIDTH: 1,
 

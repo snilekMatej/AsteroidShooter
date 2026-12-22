@@ -128,9 +128,9 @@ export class Game {
         if (!this.alive) {
             drawFire(r, frame);
             if (this.deathTime >= Config.RESTART_DELAY) {
-                r.text("GAME OVER", 230, 160, "#AA0000", 60, true);
-                r.text("Press R to play again", 230, 208, "white", 21, true);
-                r.text("Press SPACE to go to menu", 230, 234, "white", 21, true);
+                r.text("GAME OVER", 230, 136, "#AA0000", Config.GAME_OVER_SCALE);
+                r.text("Press R to play again", 230, 176, "#FFFFFF");
+                r.text("Press SPACE to go to menu", 230, 196, "#FFFFFF");
             }
         }
     }
@@ -367,7 +367,7 @@ export class Game {
         const w1 = Config.LASER_START_WIDTH;
         const w2 = Math.min(w1, Math.max(Config.LASER_END_WIDTH, 4 * Config.FOCAL_LENGTH / this.laserDistance));
         for (const [startX, startY] of muzzles) {
-            this.drawLaser(startX, startY, x, y, w1,     w2,     t, Config.LASER_COLOR);
+            this.drawLaser(startX, startY, x, y, w1,     w2,     t, this.settings.color);
             this.drawLaser(startX, startY, x, y, w1 / 3, w2 / 3, t, Config.LASER_CORE_COLOR);
         }
     }

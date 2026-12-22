@@ -1,3 +1,4 @@
+import { alignCockpit, heatedCockpit } from "./cockpit.js";
 import { Config } from "./config.js"
 
 /**
@@ -5,26 +6,6 @@ import { Config } from "./config.js"
  * Provides methods for drawing shapes, text, and images.
  */
 export class Renderer {
-    // Clip the trim to the dashboard so the opening matches collision geometry.
-    cockpitFrame(points, fill, trim) {
-        const ctx = this.ctx;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, Config.WIDTH, Config.HEIGHT);
-        ctx.moveTo(...points[0]);
-        for (const point of points.slice(1)) ctx.lineTo(...point);
-        ctx.closePath();
-        ctx.clip("evenodd");
-        this.clear(fill);
-        ctx.beginPath();
-        ctx.moveTo(...points[0]);
-        for (const point of points.slice(1)) ctx.lineTo(...point);
-        ctx.closePath();
-        ctx.strokeStyle = trim;
-        ctx.lineWidth = 8;
-        ctx.stroke();
-        ctx.restore();
-    }
     constructor() {
         this.canvas = document.getElementById("gameCanvas");
         this.ctx = this.canvas.getContext("2d");
@@ -33,10 +14,24 @@ export class Renderer {
         this.canvas.style.width = `${Config.WIDTH * Config.SCALE}px`;
         this.canvas.style.height = `${Config.HEIGHT * Config.SCALE}px`;
         this.ctx.imageSmoothingEnabled = false;
+        this.font = new Image();
+        this.font.src = new URL("../assets/fonts/ascii_dos.png", import.meta.url).href;
+        this.digits = new Image();
+        this.digits.src = new URL("../assets/fonts/digits_atlas.png", import.meta.url).href;
+        this.tints = new Map();
         this.asteroidAtlas = new Image();
         this.asteroidAtlas.src = new URL("../assets/sprites/asteroids_atlas.png", import.meta.url).href;
         this.explosionAtlas = new Image();
         this.explosionAtlas.src = new URL("../assets/sprites/explosions_atlas.png", import.meta.url).href;
+    }
+
+    async loadCockpit(color) {
+        const name = Object.keys(Config.MENU.color).find(key => Config.MENU.color[key] === color);
+        const image = new Image();
+        image.src = new URL(`../assets/sprites/cockpit_${name.toLowerCase()}.png`, import.meta.url).href;
+        await Promise.all([image.decode(), this.font.decode(), this.digits.decode()]);
+        this.cockpit = alignCockpit(image);
+        this.hotCockpit = heatedCockpit(this.cockpit);
     }
 
     asteroid(texture, health, x, y, radius) {
@@ -130,21 +125,50 @@ export class Renderer {
         this.ctx.closePath();
         this.ctx.fill();
     }
-    /**
-     * Draws some text on the canvas.
-     * @param {String} text - the text string that is displayed.
-     * @param {number} x - the x-position of the left boundary of the text.
-     * @param {number} y - the y-position of the base of the text.
-     * @param {Color} color - the text color.
-     * @param {number} size - the text size.
-     * @param {boolean} center - if True, then the x, y position is the centre of the text instead.
-     */
-    text(text, x, y, color = "white", size = 12, center = false) {
-        this.ctx.fillStyle = color;
-        this.ctx.font = `${size}px monospace`;
-        this.ctx.textAlign = center ? "center" : "left";
-        this.ctx.textBaseline = center ? "middle" : "alphabetic";
-        this.ctx.fillText(text, x, y);
+    // Tint the white glyph mask once per atlas and color.
+    tintedFont(atlas, color) {
+        if (color === "#FFFFFF" || color === "white") return atlas;
+        const key = atlas.src + color;
+        if (!this.tints.has(key)) {
+            const sheet = document.createElement("canvas");
+            sheet.width = atlas.naturalWidth;
+            sheet.height = atlas.naturalHeight;
+            const ctx = sheet.getContext("2d");
+            ctx.drawImage(atlas, 0, 0);
+            ctx.globalCompositeOperation = "source-in";
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, sheet.width, sheet.height);
+            this.tints.set(key, sheet);
+        }
+        return this.tints.get(key);
+    }
+
+    // Center text at integer pixels. Codes 0-255 index the original DOS grid.
+    text(value, x, y, color = "#FFFFFF", scale = 1) {
+        const { width, height } = Config.FONT_CELL;
+        const atlas = this.tintedFont(this.font, color);
+        const left = Math.round(x - value.length * width * scale / 2);
+        const top = Math.round(y - height * scale / 2);
+        for (let i = 0; i < value.length; i++) {
+            const code = value.charCodeAt(i) <= 255 ? value.charCodeAt(i) : 63;
+            this.ctx.drawImage(atlas, code % 16 * width, Math.floor(code / 16) * height,
+                width, height, left + i * width * scale, top, width * scale, height * scale);
+        }
+    }
+
+    number(value, x, y, color, maxWidth) {
+        const { width, height } = Config.DIGIT_CELL;
+        const atlas = this.tintedFont(this.digits, color);
+        const advance = Math.min(width, maxWidth / value.length);
+        const displayHeight = Math.round(height * advance / width);
+        const left = x - value.length * advance / 2;
+        for (let i = 0; i < value.length; i++) {
+            const index = value.charCodeAt(i) - 48; // ':' follows '9'
+            const start = Math.round(left + i * advance);
+            const end = Math.round(left + (i + 1) * advance);
+            this.ctx.drawImage(atlas, index * width, 0, width - 1, height,
+                start, Math.round(y - displayHeight / 2), end - start - 1, displayHeight);
+        }
     }
     /**
      * Draws an image on the canvas.
