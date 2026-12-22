@@ -32,7 +32,7 @@ Survive for as long as possible while travelling through an asteroid field. Avoi
 
 ## Running the game
 
-You can open the game in browser hosted by GitHub at `url...`.
+You can open the game in browser hosted by GitHub at [github.io/AsteroidShooter/](https://snilekmatej.github.io/AsteroidShooter/).
 
 Or open the project using a local HTTP server, such as the Live Server extension for Visual Studio Code.
 
@@ -54,6 +54,7 @@ Then open `http://localhost:8000` in a web browser.
 ## ( Development status )
 
 The game is currently under development.
+
 ## Starting a run
 
 Choose difficulty, ammo capacity and hull health, then select **Start Game**.
