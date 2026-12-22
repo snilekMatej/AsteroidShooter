@@ -81,8 +81,7 @@ const windshield = [
     [29,116],[29,108],[25,105],[25,86],[33,79],[77,79],[98,58],[98,26]
 ];
 
-// A projected disk is visible if its center is inside the opening or
-// it overlaps an edge. Clamp to the segment to handle angled corners.
+// Circular fallback for a renderer without sprite masks.
 export function inWindshield(x, y, radius) {
     let inside = false;
     let [ax, ay] = windshield[windshield.length - 1];
@@ -148,28 +147,11 @@ export function drawCockpit(r, game) {
     }
 }
 
-// Frame 0 flashes, 1-4 ignite, 5-11 repeat.
+// Column 0 plays once. Column 1 loops without visiting its two empty cells.
 export function fireFrame(seconds) {
-    const step = Math.floor(seconds / (Config.FIRE_FRAME_MULTIPLIER * Config.EXPLOSION_FRAME_DURATION) + 1e-9);
-    return step < 5 ? step : 5 + (step - 5) % 7;
-}
-
-export function drawFire(r, frame) {
-    if (!frame) return;
-    const growth = Math.min(1, frame / 4);
-    const phase = frame * 2 * Math.PI / 7;
-    const colors = ["#b42d20", "#ff6922", "#ffbd32", "#fff4a8"];
-    // Nested pixel bands share one broad base below the menu prompts.
-    for (let layer = 0; layer < colors.length; layer++) {
-        const height = growth * (68 - layer * 13);
-        const width = growth * (112 - layer * 22);
-        for (let y = 0; y < height; y += 4) {
-            const t = y / height;
-            const sway = 15 * t * Math.sin(phase + y / 12);
-            const radius = width * (1 - t) * (1 + 0.13 * Math.sin(phase + y / 6));
-            const left = Math.round((230 + sway - radius) / 4) * 4;
-            const right = Math.round((230 + sway + radius) / 4) * 4;
-            r.rect(left, 316 - y, Math.max(4, right - left), 4, colors[layer]);
-        }
-    }
+    const step = Math.floor(seconds / Config.FIRE_FRAME_DURATION + 1e-9);
+    const loopStep = step - Config.FIRE_IGNITION_FRAMES;
+    return loopStep < 0
+        ? { column: 0, row: step, step }
+        : { column: 1, row: loopStep % Config.FIRE_LOOP_FRAMES, step };
 }

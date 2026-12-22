@@ -106,10 +106,41 @@ test("both laser origins sit on the line from their mount to the crosshair", () 
     }
 });
 
-test("flash, four ignition frames, then seven repeating flame frames", () => {
-    assert.deepEqual(Array.from({ length: 19 }, (_, i) => fireFrame(i * 0.16)),
-        [0,1,2,3,4,5,6,7,8,9,10,11,5,6,7,8,9,10,11]);
-    assert.equal(fireFrame(0.159), 0);
+test("fire plays 12 ignition frames once then repeats 10 frames at 1.5x", () => {
+    const png = readFileSync(new URL("../assets/sprites/flames_atlas.png", import.meta.url));
+    assert.equal(png.readUInt32BE(16), 920);
+    assert.equal(png.readUInt32BE(20), 3840);
+    const calls = [];
+    const renderer = Object.assign(Object.create(Renderer.prototype), {
+        flamesAtlas: png, ctx: { drawImage: (...args) => { if (args[0] === png) calls.push(args); } }
+    });
+    for (let i = 0; i < 33; i++) {
+        renderer.fire(fireFrame(i * 0.16 / 1.5));
+        const x = i < 12 ? 0 : 460;
+        const y = 320 * (i < 12 ? i : (i - 12) % 10);
+        assert.deepEqual(calls.shift(), [png, x, y, 460, 320, 0, 0, 460, 320]);
+    }
+});
+
+test("17 fixed cockpit explosions play four frames each and finish on frame 20", () => {
+    const sprite = readFileSync(new URL("../assets/sprites/small_explosion_animation.png", import.meta.url));
+    assert.equal(sprite.readUInt32BE(16), 256);
+    assert.equal(sprite.readUInt32BE(20), 64);
+    const starts = [2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1];
+    const positions = [];
+    const renderer = Object.assign(Object.create(Renderer.prototype), { smallExplosion: sprite });
+    for (let step = 0; step < 34; step++) {
+        const frames = [[], [], [], []];
+        renderer.ctx = { drawImage(image, sx, sy, w, h, x, y) {
+            if (image === sprite) frames[sx / 64].push([x, y]);
+        }};
+        renderer.fire(fireFrame(step * Config.FIRE_FRAME_DURATION));
+        assert.equal(frames[0].length, starts[step] ?? 0);
+        positions.push(frames[0]);
+        for (let age = 1; age < 4; age++) {
+            assert.deepEqual(frames[age], positions[step - age] ?? []);
+        }
+    }
 });
 
 test("braking is constant and menu can interrupt it after one second", () => {
@@ -209,7 +240,7 @@ test("cockpit uses each ship color and fills the vertical hull from below", () =
     assert.equal(backgrounds.size, Config.SHIP_COLORS.length);
 });
 
-test("cockpit masks hidden disks but allows partial edge and corner hits", () => {
+test("fallback skips hidden disks and includes visible edges", () => {
     const game = setup();
     // At depth 200 the projection has unit scale and radius 20.
     const visible = (x,y) => game.isVisible(new Asteroid(200, x-230, 160-y, 1));
@@ -220,6 +251,97 @@ test("cockpit masks hidden disks but allows partial edge and corner hits", () =>
     assert.equal(visible(230, 160), true);
     assert.equal(visible(60, 250), true);
     assert.equal(visible(86, 62), true);
+    assert.equal(visible(75, 220), true);
+    assert.equal(visible(83, 220), true);
+});
+
+test("a visible off-center rock hits even across a long frame", () => {
+    const game = setup();
+    game.asteroids = [new Asteroid(50, 36, 0, 3)];
+    game.update(0.1);
+    assert.equal(game.health, 0);
+    assert.equal(game.asteroids.length, 0);
+    assert.equal(game.impacts.length, 1);
+});
+
+test("only exposed solid pixels of the selected asteroid tile cause an impact", () => {
+    const cockpit = { width: 460, data: new Uint8Array(460 * 320 * 4).fill(255) };
+    const rocks = { width: 320, data: new Uint8Array(320 * 192 * 4) };
+    const visibilityMasks = new VisibilityMasks(cockpit, rocks);
+    // At depth 30 this rock is centered offscreen at (470,160).
+    // Tile (1,1), local pixel (8,32) projects onto (370,160).
+    rocks.data[4 * (96 * 320 + 72) + 3] = 255;
+    for (const exposed of [false, true]) {
+        const game = setup();
+        game.renderer = { visibilityMasks };
+        cockpit.data[4 * (160 * 460 + 370) + 3] = exposed ? 0 : 255;
+        cockpit.data[4 * (160 * 460 + 400) + 3] = 0;
+        game.asteroids = [Object.assign(new Asteroid(31, 36, 0, 2), { texture: 2 })];
+        game.update(0.01);
+        assert.equal(game.health, exposed ? 1 : 3);
+        assert.equal(game.impacts.length, exposed ? 1 : 0);
+    }
+});
+
+test("Sirius is the brightest star and Orion's belt is intact", () => {
+    const { stars } = setup();
+    const brightest = stars[stars.length - 1];
+    assert.equal(brightest.tile, 4);
+    assert.ok(Math.abs(Math.asin(brightest.z) * 180 / Math.PI + 16.7161) < 0.001);
+    for (const [ra, dec] of [[85.19, -1.94], [84.05, -1.20], [83.00, -0.30]]) {
+        assert.ok(stars.some(s =>
+            Math.abs(Config.SKY_RA_DEGREES - Math.atan2(s.y, s.x) * 180 / Math.PI - ra) < 0.02 &&
+            Math.abs(Math.asin(s.z) * 180 / Math.PI - dec) < 0.02));
+    }
+});
+
+test("stars stay on a unit sphere, follow steering and reset with the ship", () => {
+    const game = setup();
+    const original = game.stars.map(star => ({ ...star }));
+    const counts = Config.STAR_WEIGHTS.map(() => 0);
+    for (const { x, y, z, tile } of original) {
+        assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-12);
+        counts[tile]++;
+    }
+    assert.ok(counts.every(n => n > 0));
+    assert.ok(counts[0] + counts[1] > counts[2] + counts[3] && counts[3] > counts[4]);
+    game.update(0.1);
+    assert.deepEqual(game.stars, original);
+    const rock = new Asteroid(1, 0, 0, 1);
+    game.asteroids = [rock];
+    game.stars = [{ x: 1, y: 0, z: 0, tile: 2 }];
+    game.input.isKeyDown = key => key === "KeyD" || key === "KeyW";
+    game.handleMovement(0.1);
+    const { x, y, z } = rock;
+    assert.deepEqual(game.stars[0], { x, y, z, tile: 2 });
+    assert.ok(y < 0 && z < 0);
+    game.restart();
+    assert.deepEqual(game.stars, original);
+});
+
+test("all five star footprints stay within half a pixel of their projected centers", () => {
+    for (const [tile, center] of [1.5, 1.5, 2, 2, 1.5].entries()) {
+        for (const offset of [-0.8, -0.3, 0, 0.3, 0.8]) {
+            const calls = [];
+            Renderer.prototype.starfield.call({
+                ctx: { drawImage: (...args) => calls.push(args) }
+            }, [{ x: Config.FOCAL_LENGTH, y: offset, z: offset, tile }]);
+            const [, , , , , x, y] = calls[0];
+            assert.ok(Math.abs(x + center - (Config.WIDTH / 2 + offset)) <= 0.5);
+            assert.ok(Math.abs(y + center - (Config.HEIGHT / 2 - offset)) <= 0.5);
+        }
+    }
+});
+
+test("star projection selects native tiles and culls behind-camera and offscreen stars", () => {
+    const atlas = readFileSync(new URL("../assets/sprites/star_atlas.png", import.meta.url));
+    assert.equal(atlas.readUInt32BE(16), 15);
+    assert.equal(atlas.readUInt32BE(20), 3);
+    const calls = [];
+    Renderer.prototype.starfield.call({
+        starAtlas: atlas, ctx: { drawImage: (...args) => calls.push(args) }
+    }, [{ x: 1, y: 0, z: 0, tile: 4 }, { x: -1, y: 0, z: 0 }, { x: 0.1, y: 1, z: 0 }]);
+    assert.deepEqual(calls, [[atlas, 12, 0, 3, 3, 229, 159, 3, 3]]);
 });
 
 test("a collision-plane disk hidden by the left panel does no damage", () => {
@@ -230,7 +352,7 @@ test("a collision-plane disk hidden by the left panel does no damage", () => {
     assert.equal(game.impacts.length, 0);
 });
 
-import { Renderer } from "../js/renderer.js";
+import { Renderer, VisibilityMasks } from "../js/renderer.js";
 import { readFileSync } from "node:fs";
 
 test("atlas has five columns and three rows of 64px tiles", () => {

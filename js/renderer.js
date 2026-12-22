@@ -1,5 +1,33 @@
 import { alignCockpit, heatedCockpit } from "./cockpit.js";
 import { Config } from "./config.js"
+import { project } from "./math.js";
+
+// Read alpha once on ship selection. Sample the same nearest-neighbor pixels as drawTile.
+export class VisibilityMasks {
+    constructor(cockpit, rocks) {
+        this.cockpit = cockpit;
+        this.rocks = rocks;
+    }
+
+    rockVisible(texture, health, x, y, radius) {
+        const size = Config.SPRITE_TILE_SIZE;
+        const left = x - radius, top = y - radius;
+        const right = Math.min(Config.WIDTH, x + radius);
+        const bottom = Math.min(Config.HEIGHT, y + radius);
+        if (right <= 0 || bottom <= 0 || left >= right || top >= bottom) return false;
+        const scale = size / (2 * radius);
+        const first = Math.max(0, Math.ceil(left - 0.5));
+        for (let py = Math.max(0, Math.ceil(top - 0.5)); py + 0.5 < bottom; py++) {
+            const sy = (health - 1) * size + Math.floor((py + 0.5 - top) * scale);
+            for (let px = first; px + 0.5 < right; px++) {
+                if (this.cockpit.data[4 * (py * this.cockpit.width + px) + 3]) continue;
+                const sx = (texture - 1) * size + Math.floor((px + 0.5 - left) * scale);
+                if (this.rocks.data[4 * (sy * this.rocks.width + sx) + 3]) return true;
+            }
+        }
+        return false;
+    }
+}
 
 /**
  * Renderer class handles all the drawing operations on the canvas.
@@ -19,8 +47,14 @@ export class Renderer {
         this.digits = new Image();
         this.digits.src = new URL("../assets/fonts/digits_atlas.png", import.meta.url).href;
         this.tints = new Map();
+        this.starAtlas = new Image();
+        this.starAtlas.src = new URL("../assets/sprites/star_atlas.png", import.meta.url).href;
         this.asteroidAtlas = new Image();
         this.asteroidAtlas.src = new URL("../assets/sprites/asteroids_atlas.png", import.meta.url).href;
+        this.flamesAtlas = new Image();
+        this.flamesAtlas.src = new URL("../assets/sprites/flames_atlas.png", import.meta.url).href;
+        this.smallExplosion = new Image();
+        this.smallExplosion.src = new URL("../assets/sprites/small_explosion_animation.png", import.meta.url).href;
         this.explosionAtlas = new Image();
         this.explosionAtlas.src = new URL("../assets/sprites/explosions_atlas.png", import.meta.url).href;
     }
@@ -29,9 +63,51 @@ export class Renderer {
         const name = Object.keys(Config.MENU.color).find(key => Config.MENU.color[key] === color);
         const image = new Image();
         image.src = new URL(`../assets/sprites/cockpit_${name.toLowerCase()}.png`, import.meta.url).href;
-        await Promise.all([image.decode(), this.font.decode(), this.digits.decode()]);
+        await Promise.all([image.decode(), this.font.decode(), this.digits.decode(),
+            this.flamesAtlas.decode(), this.smallExplosion.decode(), this.starAtlas.decode()]);
         this.cockpit = alignCockpit(image);
         this.hotCockpit = heatedCockpit(this.cockpit);
+        this.visibilityMasks = null;
+        if (await this.asteroidAtlas.decode().then(() => true, () => false)) {
+            const sheet = document.createElement("canvas");
+            sheet.width = this.asteroidAtlas.naturalWidth;
+            sheet.height = this.asteroidAtlas.naturalHeight;
+            const ctx = sheet.getContext("2d");
+            ctx.drawImage(this.asteroidAtlas, 0, 0);
+            this.visibilityMasks = new VisibilityMasks(
+                this.cockpit.getContext("2d").getImageData(0, 0, Config.WIDTH, Config.HEIGHT),
+                ctx.getImageData(0, 0, sheet.width, sheet.height)
+            );
+        }
+    }
+
+    starfield(stars) {
+        const { WIDTH, HEIGHT, STAR_TILE_SIZE: size } = Config;
+        for (const star of stars) {
+            if (star.x <= 0) continue;
+            const point = project(star.x, star.y, star.z);
+            // Canvas coordinates start at pixel edges. The 2x2 stars occupy
+            // the lower-right of their cells, centered at (2,2) instead of (1.5,1.5).
+            const center = size / 2 + (star.tile === 2 || star.tile === 3 ? 0.5 : 0);
+            const x = Math.round(point.x - center);
+            const y = Math.round(point.y - center);
+            if (x + size <= 0 || y + size <= 0 || x >= WIDTH || y >= HEIGHT) continue;
+            this.ctx.drawImage(this.starAtlas, star.tile * size, 0, size, size, x, y, size, size);
+        }
+    }
+
+    fire({ column, row, step }) {
+        const { WIDTH, HEIGHT } = Config;
+        this.ctx.drawImage(this.flamesAtlas, column * WIDTH, row * HEIGHT, WIDTH, HEIGHT,
+            0, 0, WIDTH, HEIGHT);
+        // Use elapsed steps so bursts don't restart when the flame column loops.
+        const { COCKPIT_BURSTS, SMALL_EXPLOSION_FRAMES, SPRITE_TILE_SIZE } = Config;
+        const first = Math.max(0, step - SMALL_EXPLOSION_FRAMES + 1);
+        for (let start = first; start <= step && start < COCKPIT_BURSTS.length; start++) {
+            for (const [x, y] of COCKPIT_BURSTS[start]) {
+                this.drawTile(this.smallExplosion, step - start, 0, x, y, SPRITE_TILE_SIZE / 2);
+            }
+        }
     }
 
     asteroid(texture, health, x, y, radius) {

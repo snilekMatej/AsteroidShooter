@@ -1,7 +1,8 @@
-import { drawCockpit, drawFire, fireFrame, inWindshield, muzzles } from "./cockpit.js";
+import { drawCockpit, fireFrame, inWindshield, muzzles } from "./cockpit.js";
 import { Config, menuSettings } from "./config.js";
 import { Asteroid } from "./asteroid.js";
 import { Input } from "./input.js";
+import { createStars } from "./stars.js";
 import { project, rotateXY, rotateXZ, randomInt, randomFloat, lerp } from "./math.js";
 
 export class Game {
@@ -36,6 +37,7 @@ export class Game {
     restart() {
         this.deathTime = 0;
         this.impacts = [];
+        this.stars = createStars();
         this.score              = 0;
         this.asteroids          = [];
         this.asteroidsDestoryed = 0;
@@ -112,8 +114,9 @@ export class Game {
      */
     draw() {
         const r = this.renderer;
-        const frame = fireFrame(this.deathTime);
-        r.clear(!this.alive && frame === 0 ? "#fff" : Config.BACKGROUND_COLOR);
+        const flash = !this.alive && this.deathTime < Config.FIRE_FRAME_DURATION;
+        r.clear(flash ? "#fff" : Config.BACKGROUND_COLOR);
+        if (!flash) r.starfield(this.stars);
         this.asteroids.sort((a, b) => b.x - a.x);
         for (const asteroid of this.asteroids) this.drawAsteroid(asteroid);
         if (this.alive) {
@@ -126,7 +129,7 @@ export class Game {
         }
         drawCockpit(r, this);
         if (!this.alive) {
-            drawFire(r, frame);
+            r.fire(fireFrame(this.deathTime));
             if (this.deathTime >= Config.RESTART_DELAY) {
                 r.text("GAME OVER", 230, 136, "#AA0000", Config.GAME_OVER_SCALE);
                 r.text("Press R to play again", 230, 176, "#FFFFFF");
@@ -158,6 +161,11 @@ export class Game {
             vertical -= 1;
         }
         const angle = Config.ROTATION_SPEED * deltaTime;
+        if (!horizontal && !vertical) return;
+        for (const star of this.stars) {
+            rotateXY(star, horizontal * angle);
+            rotateXZ(star, vertical * angle);
+        }
         for (const asteroid of this.asteroids) {
             rotateXY(asteroid, horizontal * angle);
             rotateXZ(asteroid, vertical   * angle);
@@ -273,7 +281,10 @@ export class Game {
         if (asteroid.x <= 0) return false;
         const position = project(asteroid.x, asteroid.y, asteroid.z);
         const radius = Config.ASTEROID_RADIUS * position.scale;
-        return inWindshield(position.x, position.y, radius);
+        const masks = this.renderer?.visibilityMasks;
+        return masks?.rockVisible
+            ? masks.rockVisible(asteroid.texture, asteroid.health, position.x, position.y, radius)
+            : inWindshield(position.x, position.y, radius);
     }
     /**
      * Method for rewarding the player score for destroing asteroids.

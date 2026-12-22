@@ -31,7 +31,11 @@ export const Config = {
     WIDTH: 460,
     HEIGHT: 320,
     SCALE: 2,
-    BACKGROUND_COLOR: "#202848",
+    BACKGROUND_COLOR: "#000000",
+    STAR_COUNT: 1100, // Entire sphere, including behind the ship
+    SKY_RA_DEGREES: 76, // Keep Orion's belt clear of the crosshair
+    STAR_TILE_SIZE: 3,
+    STAR_WEIGHTS: [52, 29, 11, 6, 2], // Two singles, two doubles, one cross
 
     // World
     WORLD_DEPTH: 1000,
@@ -105,7 +109,27 @@ export const Config = {
 
     // Explosion
     EXPLOSION_SCALE: 1.5,
-    FIRE_FRAME_MULTIPLIER: 2,
+    FIRE_FRAME_DURATION: 0.16 / 1.5,
+    FIRE_IGNITION_FRAMES: 12,
+    FIRE_LOOP_FRAMES: 10,
+    SMALL_EXPLOSION_FRAMES: 4,
+    // Each row is one death frame, starting at 1. Coordinates are burst centers.
+    COCKPIT_BURSTS: [
+        [[120, 280], [340, 280]],
+        [[34, 221], [428, 254]],
+        [[197, 301], [284, 292]],
+        [[32, 274]],
+        [[429, 203]],
+        [[18, 147]],
+        [[443, 126]],
+        [[64, 59]],
+        [[392, 51]],
+        [[153, 213]],
+        [[309, 216]], [],
+        [[244, 18]], [],
+        [[58, 191]], [],
+        [[411, 287]]
+    ],
     EXPLOSION_TYPES: 3,
     EXPLOSION_FRAMES: 5,
     EXPLOSION_FRAME_DURATION: 0.08
