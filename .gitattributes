@@ -1,0 +1,2 @@
+# Keep the shipped config fingerprint stable across Windows and Unix checkouts.
+/js/config.js text eol=lf

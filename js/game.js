@@ -1,3 +1,4 @@
+import { instruments, updateInstruments, drawDiodes } from "./diodes.js";
 import { drawCockpit, fireFrame, inWindshield, muzzles } from "./cockpit.js";
 import { Config, menuSettings } from "./config.js";
 import { Asteroid } from "./asteroid.js";
@@ -19,6 +20,7 @@ export class Game {
         this.input = input;
         this.settings = { ...menuSettings(), ...settings };
         this.highScore = 0;
+        this.achievements = new Set();
         this.restart();
     }
     /**
@@ -45,6 +47,7 @@ export class Game {
         this.elapsedTime        = 0;
         this.ammo = this.settings.ammo;
         this.health = this.settings.health;
+        this.panel = instruments(this, !!this.panel);
         this.ammoTimer          = 0;
         this.laserTimer         = 0;
         this.laserDistance = Config.WORLD_DEPTH;
@@ -91,7 +94,10 @@ export class Game {
             }
             return;
         }
+        const speed = Math.floor(this.speed);
+        const best = Math.floor(this.highScore);
         this.handleDifficulty(deltaTime);
+        if (Math.floor(this.speed) > speed) this.panel.speed = this.elapsedTime;
         this.handleMovement(deltaTime);
         this.handleAmmo(deltaTime);
         this.handleShooting(deltaTime);
@@ -99,6 +105,8 @@ export class Game {
         if (this.alive) {
             this.handleSpawning(deltaTime);
             this.handleScore(deltaTime);
+            if (Math.floor(this.score) > best) this.panel.best = true;
+            updateInstruments(this);
         }
     }
     /**
@@ -128,6 +136,7 @@ export class Game {
                 Math.floor(age / Config.EXPLOSION_FRAME_DURATION), explosionRow);
         }
         drawCockpit(r, this);
+        drawDiodes(r, this);
         if (!this.alive) {
             r.fire(fireFrame(this.deathTime));
             if (this.deathTime >= Config.RESTART_DELAY) {
@@ -210,6 +219,7 @@ export class Game {
                 asteroid.x = Config.COLISION_DEPTH;
                 if (this.isVisible(asteroid)) {
                     this.impacts.push({ ...project(asteroid.x, asteroid.y, asteroid.z), explosionRow: asteroid.explosionRow, age: 0 });
+                    this.panel.hit = this.elapsedTime;
                     this.health = Math.max(0, this.health - asteroid.health);
                     this.alive = this.health > 0;
                 }
@@ -233,9 +243,12 @@ export class Game {
      */
     handleShooting(deltaTime) {
         this.shootTimer = Math.max(0, this.shootTimer - deltaTime);
+        const held = this.input.isKeyDown("Space");
+        if (!held || this.ammo <= 0) this.panel.auto = null;
         if (this.ammo <= 0) return;
-        if (this.input.wasPressed("Space") || 
-           (this.input.isKeyDown("Space")  && this.shootTimer <= 0)) {
+        const pressed = this.input.wasPressed("Space");
+        if (pressed || (held && this.shootTimer <= 0)) {
+            if (!pressed && this.panel.auto === null) this.panel.auto = this.elapsedTime;
             this.shoot();
             this.shootTimer = Config.SHOOT_INTERVAL;
         }
@@ -296,10 +309,13 @@ export class Game {
         if (asteroid.initialHealth === Config.AMMO_REWARD_HEALTH
             && this.ammo < this.settings.ammo
             && Math.random() < Config.AMMO_REWARD_CHANCE) {
+            this.panel.bonus = this.elapsedTime;
             this.ammo = Math.min(this.ammo + Config.AMMO_REWARD_AMMOUNT, this.settings.ammo);
             const cost = Config.AMMO_REWARD_COST;
             reward -= randomInt(cost[0], cost[1]);
         }
+        this.panel.kill = this.elapsedTime;
+        this.panel.rockScore += reward;
         this.score += reward;
         this.asteroidsDestoryed++;
         this.highScore = Math.max(this.highScore, this.score);
@@ -308,19 +324,28 @@ export class Game {
      * Method for shooting.
      * Detects asteroids on the path and destrois the closest one if detected.
      */
-    shoot() {
-        if (this.ammo <= 0) return;
-        this.ammo--;
-        this.laserTimer = Config.LASER_FRAME_DURATION * 2;
-        this.laserDistance = Config.WORLD_DEPTH;
+    target() {
         let target = null;
         for (const asteroid of this.asteroids) {
             if (asteroid.x <= Config.COLISION_DEPTH
                 || asteroid.health <= 0) continue;
             const distanceSquared = asteroid.y*asteroid.y + asteroid.z*asteroid.z;
-            if (distanceSquared <= Config.ASTEROID_RADIUS**2 
+            if (distanceSquared <= Config.ASTEROID_RADIUS**2
                 && (target === null || asteroid.x < target.x)) target = asteroid;
         }
+        return target;
+    }
+    shoot() {
+        if (this.ammo <= 0) return;
+        this.ammo--;
+        this.panel.lastShot = this.elapsedTime;
+        if (!this.ammo) {
+            this.panel.hot = true;
+            this.panel.auto = null;
+        }
+        this.laserTimer = Config.LASER_FRAME_DURATION * 2;
+        this.laserDistance = Config.WORLD_DEPTH;
+        const target = this.target();
         if (target !== null) {
             this.laserDistance = target.x;
             target.health--;

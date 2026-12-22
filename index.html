@@ -8,6 +8,7 @@
 </head>
 <body>
     <form id="menu" tabindex="-1">
+        <section>
         <h1>ASTEROID SHOOTER</h1>
         <label>Difficulty <select name="difficulty"></select></label>
         <label>Ammo <select name="ammo"></select></label>
@@ -16,6 +17,13 @@
         <label>Death deceleration <select name="braking"></select></label>
         <button autofocus>START GAME</button>
         <small>WASD / Arrows to steer · Space to fire</small>
+        </section>
+        <aside>
+            <h2>ACHIEVEMENTS <span id="count"></span></h2>
+            <ol id="awards"></ol>
+            <button type="button" id="reset">Reset achievements</button>
+            <small id="saveStatus" role="status"></small>
+        </aside>
     </form>
     <canvas hidden id="gameCanvas" width="460" height="320"></canvas>
     <script type="module" src="./js/main.js"></script>

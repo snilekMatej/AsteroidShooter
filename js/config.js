@@ -32,6 +32,11 @@ export const Config = {
     HEIGHT: 320,
     SCALE: 2,
     BACKGROUND_COLOR: "#000000",
+    IMPACT_WARNING: 0.6,
+    STAR_AIM_RADIUS: 4,
+    STAR_HOLD: 2,
+    // Catalog indices, in the order listed in the README.
+    SKY_TARGETS: [46, 9, 71, 127, 34, 19, 14, 4, 11, 21, 15, 5, 0, 13, 16, 2, 36],
     STAR_COUNT: 1100, // Entire sphere, including behind the ship
     SKY_RA_DEGREES: 76, // Keep Orion's belt clear of the crosshair
     STAR_TILE_SIZE: 3,

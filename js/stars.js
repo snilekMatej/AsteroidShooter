@@ -13,6 +13,6 @@ export function createStars() {
         const radius = Math.cos(latitude);
         let rank = (index + 0.5) * total / stars.length;
         const tile = weights.findIndex(weight => (rank -= weight) < 0);
-        return { x: radius * Math.cos(angle), y: radius * Math.sin(angle), z: Math.sin(latitude), tile };
+        return { id: stars.length - 1 - index, x: radius * Math.cos(angle), y: radius * Math.sin(angle), z: Math.sin(latitude), tile };
     });
 }

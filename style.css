@@ -60,3 +60,31 @@ select { width: 44%; min-width: 8em; }
 button { margin: 22px auto; color: #8f8; padding: 10px 32px; }
 button:hover, select:hover, :focus-visible { outline: 2px solid #8f8; }
 small { display: block; color: #ccc; }
+
+#menu:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 335px;
+    align-items: center;
+    gap: 24px;
+    padding: 24px;
+}
+#menu h1 { font-size: clamp(24px, 4vw, 42px); }
+#menu label { font-size: 19px; }
+aside {
+    background: #10172e;
+    border: 2px solid #347;
+    padding: 16px;
+    text-align: left;
+    font-size: 15px;
+}
+aside h2 { font-size: 18px; margin: 0 0 14px; color: #ffff55; }
+#count { float: right; color: #55ffff; }
+#awards { padding: 0; list-style: none; color: #b7c3dd; }
+#awards li { padding: 7px 0; white-space: pre-wrap; border-bottom: 1px solid #263256; }
+#awards .earned { color: #55ff55; }
+#reset { display: block; margin: 14px auto 0; color: #fff; padding: 8px 14px; }
+@media (max-width: 800px) {
+    #menu:not([hidden]) { grid-template-columns: 1fr; padding: 12px; }
+    aside { width: min(100%, 510px); margin: auto; }
+    #menu label { font-size: 16px; }
+}

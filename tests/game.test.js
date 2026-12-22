@@ -554,3 +554,112 @@ test("score windows keep six full-size digits and scale longer values", () => {
         }
     }
 });
+
+import { lights, updateInstruments, drawDiodes, configChanged } from "../js/diodes.js";
+import { webcrypto } from "node:crypto";
+
+test("2-6 checks file bytes independently of menu settings and survives restart", async () => {
+    const g = setup({ difficulty: "Hard", ammo: Infinity, health: 10, color: "#5555FF", braking: 0 });
+    const bytes = readFileSync(new URL("../js/config.js", import.meta.url));
+    g.configChanged = await configChanged(bytes, webcrypto.subtle);
+    assert.equal(lights(g)[1][5], false);
+    g.configChanged = await configChanged(Buffer.concat([bytes, Buffer.from(" ")]), webcrypto.subtle);
+    g.restart();
+    assert.equal(lights(g)[1][5], true);
+});
+
+test("achievement LEDs distinguish locked, saved and current across restarts", () => {
+    const g = setup();
+    function top() {
+        const colors = [];
+        drawDiodes({ rect(x,y,w,h,color) { if (y === 6) colors.push(color); } }, g);
+        return colors;
+    }
+    assert.deepEqual(top(), []);
+    g.achievements.add(0);
+    assert.deepEqual(top(), ["#FF5555"]);
+    g.score = 5000;
+    updateInstruments(g);
+    assert.deepEqual(top(), ["#FFFF55"]);
+    g.restart();
+    assert.deepEqual(top(), ["#FF5555"]);
+});
+
+test("weapon lamps follow the nearest target, overheat, kill and recharge", () => {
+    const g = setup({ ammo: 1 });
+    g.asteroids = [new Asteroid(500, 0, 0, 3), new Asteroid(300, 0, 0, 1)];
+    assert.equal(lights(g)[0][7], true);
+    assert.equal(lights(g)[0][8], false);
+    g.shoot();
+    const [left, right] = lights(g);
+    assert.deepEqual(left, [true,false,true,true,true,false,false,true,true,false,true,true]);
+    assert.equal(right[5], false);
+    g.elapsedTime = .6;
+    assert.equal(lights(g)[0][4], false);
+    g.handleAmmo(5);
+    assert.equal(lights(g)[0][3], false);
+    assert.equal(lights(g)[0][9], false);
+    g.restart();
+    assert.equal(lights(g)[1][11], true);
+    assert.equal(lights(g)[0][9], true);
+});
+
+test("impact and hull lamps prioritize death and last HP", () => {
+    const g = setup({ health: 10 });
+    g.health = 1;
+    g.elapsedTime = .08;
+    g.asteroids = [new Asteroid(120, 0, 0, 1)];
+    assert.equal(lights(g)[0][11], false);
+    assert.equal(lights(g)[1][9], false);
+    g.asteroids = [];
+    assert.equal(lights(g)[0][11], true);
+    impact(g);
+    assert.equal(lights(g)[0][11], false);
+    assert.equal(lights(g)[1][9], true);
+});
+
+test("landmarks require continuous aim and cannot be counted twice", () => {
+    const g = setup();
+    g.stars = [{ x: 1, y: 0, z: 0, id: Config.SKY_TARGETS[0] }];
+    for (const [time, y] of [[0,0],[1,.1],[2,0],[3,0],[4,0],[7,0]]) {
+        g.elapsedTime = time;
+        g.stars[0].y = y;
+        updateInstruments(g);
+        assert.equal(g.panel.found.size, time < 4 ? 0 : 1);
+        assert.equal(lights(g)[2][11], time === 4);
+    }
+});
+
+test("all twelve must be earned together even with previously saved awards", () => {
+    const g = setup({ difficulty: "Hard", health: 1 });
+    g.score = 100000;
+    g.asteroidsDestoryed = 50;
+    g.elapsedTime = 421;
+    updateInstruments(g);
+    assert.equal(g.achievements.size, 11);
+    assert.ok(lights(g)[1][0]);
+    g.restart();
+    g.panel.found = new Set(Config.SKY_TARGETS.slice(0,10));
+    updateInstruments(g);
+    assert.equal(g.achievements.size, 12);
+    assert.equal(g.panel.run.size, 1);
+    g.score = 100000;
+    g.asteroidsDestoryed = 50;
+    g.elapsedTime = 421;
+    updateInstruments(g);
+    assert.equal(g.achievements.size, 13);
+    assert.ok(lights(g)[2].every(Boolean));
+});
+
+test("shots and impacts reset streaks including unlimited hull hits", () => {
+    const g = setup({ health: Infinity });
+    g.elapsedTime = 59;
+    g.shoot();
+    g.elapsedTime = 299;
+    impact(g);
+    g.elapsedTime = 301;
+    updateInstruments(g);
+    assert.ok(g.panel.run.has(8));
+    assert.ok(!g.panel.run.has(9));
+    assert.ok(!g.panel.run.has(10));
+});
