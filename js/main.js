@@ -1,37 +1,39 @@
-import "./config.js";
-import "./math.js";
-import "./input.js";
-import "./asteroid.js";
-import "./renderer.js";
-import "./game.js";
-
-import { Config } from "./config.js"; // REMOVE?
 import { Renderer } from "./renderer.js";
 import { Game } from "./game.js";
+import { Input } from "./input.js";
+import { Config, menuSettings } from "./config.js";
 
-const renderer = new Renderer();
-const game = new Game(renderer);
-
-let lastTime = performance.now();
-let totalTime = 0;
-
-/**
- * ???
- * @param {number} currentTime - the time since the last page reload
- */
-function gameLoop(currentTime) {
-    const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.1);
-    lastTime = currentTime;
-    totalTime += deltaTime;
-    game.update(deltaTime);
-    game.draw();
-    // TEMPI
-    renderer.text(`TIME: ${totalTime.toFixed(2)}`, 10, 310);
-    
-    game.input.update();
-    requestAnimationFrame(gameLoop);
+const menu = document.getElementById("menu");
+for (const [name, choices] of Object.entries(Config.MENU)) {
+    const select = menu.elements.namedItem(name);
+    for (const label of Object.keys(choices)) select.add(new Option(label, label));
 }
+const renderer = new Renderer();
+const input = new Input();
+let highScore = 0;
+menu.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const settings = menuSettings(Object.fromEntries(new FormData(menu)));
+    input.update();
+    const game = new Game(renderer, settings, input);
+    game.highScore = highScore;
+    menu.hidden = true;
+    renderer.canvas.hidden = false;
 
-requestAnimationFrame(gameLoop);
-
-console.log("main.js loaded");
+    let lastTime = performance.now();
+    function gameLoop(currentTime) {
+        const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.1);
+        lastTime = currentTime;
+        if (game.update(deltaTime) === "menu") {
+            highScore = game.highScore;
+            renderer.canvas.hidden = true;
+            menu.hidden = false;
+            menu.focus();
+            return;
+        }
+        game.draw();
+        game.input.update();
+        requestAnimationFrame(gameLoop);
+    }
+    requestAnimationFrame(gameLoop);
+});

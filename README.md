@@ -54,3 +54,31 @@ Then open `http://localhost:8000` in a web browser.
 ## ( Development status )
 
 The game is currently under development.
+## Starting a run
+
+Choose difficulty, ammo capacity and hull health, then select **Start Game**.
+Defaults are Normal, 10 rounds and 3 hull points. Finite magazines start
+full and regenerate up to the selected capacity. None disables shooting.
+Each asteroid that hits the ship explodes and deals its remaining HP in hull damage.
+Unlimited health lets you practice without dying.
+
+Choose a ship color to change the cockpit trim. Each green hull segment
+represents one hit point. Red marks damage and grey marks unused capacity.
+Unlimited health lights all ten segments.
+
+One second after a fatal hit, press R to restart or Space to return to the
+menu. Both preserve the session high score until the page reloads.
+
+## Tests
+
+Run `npm test` with Node.js 16.20 or newer. No packages need to be installed.
+
+### Death deceleration
+
+The starting menu controls how fast the ship slows after a fatal collision.
+Slow, Normal and Fast reduce speed by 75, 150 and 300 units per second.
+Off keeps the ship coasting. All four settings allow restart or menu access
+after the same one-second delay.
+
+Edit the MENU section of js/config.js to change choices and values.
+The first choice for each setting is selected by default.

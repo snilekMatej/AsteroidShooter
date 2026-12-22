@@ -15,6 +15,8 @@ export class Asteroid {
         this.z = z;
         this.health = health;
         this.initialHealth = health;
+        this.texture = randomInt(1, Config.ASTEROID_TEXTURES);
+        this.explosionRow = randomInt(0, Config.EXPLOSION_TYPES - 1);
         this.explosionTimer = 0;
     }
     /**

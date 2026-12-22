@@ -1,4 +1,5 @@
-import { Config } from "./config.js";
+import { drawCockpit, drawFire, fireFrame, inWindshield, muzzles } from "./cockpit.js";
+import { Config, menuSettings } from "./config.js";
 import { Asteroid } from "./asteroid.js";
 import { Input } from "./input.js";
 import { project, rotateXY, rotateXZ, randomInt, randomFloat, lerp } from "./math.js";
@@ -12,9 +13,10 @@ export class Game {
      * - draw()
      * @param {Renderer} renderer - custom renderer for drawing in game objects.
      */
-    constructor(renderer) {
+    constructor(renderer, settings, input = new Input()) {
         this.renderer = renderer;
-        this.input = new Input();
+        this.input = input;
+        this.settings = { ...menuSettings(), ...settings };
         this.highScore = 0;
         this.restart();
     }
@@ -32,12 +34,15 @@ export class Game {
      * Generates the starting asteroid field
      */
     restart() {
+        this.deathTime = 0;
+        this.impacts = [];
         this.score              = 0;
         this.asteroids          = [];
         this.asteroidsDestoryed = 0;
         this.speed       = Config.INITIAL_SPEED;
         this.elapsedTime        = 0;
-        this.ammo        = Config.INITIAL_AMMO;
+        this.ammo = this.settings.ammo;
+        this.health = this.settings.health;
         this.ammoTimer          = 0;
         this.laserTimer         = 0;
         this.laserDistance = Config.WORLD_DEPTH;
@@ -62,9 +67,26 @@ export class Game {
      * @param {number} deltaTime - current time difference.
      */
     update(deltaTime) {
+        for (const impact of this.impacts) impact.age += deltaTime;
+        if (this.impacts.length) {
+            const duration = Config.EXPLOSION_FRAMES * Config.EXPLOSION_FRAME_DURATION;
+            this.impacts = this.impacts.filter(impact => impact.age < duration);
+        }
         this.laserTimer = Math.max(0, this.laserTimer - deltaTime);
         if (!this.alive) {
-            if (this.input.wasPressed("KeyR")) this.restart();
+            this.deathTime += deltaTime;
+            const { braking } = this.settings;
+            const nextSpeed = Math.max(0, this.speed - braking * deltaTime);
+            const distance = (this.speed + nextSpeed) / 2 * (braking ? Math.min(deltaTime, this.speed / braking) : deltaTime);
+            this.speed = nextSpeed;
+            for (const rock of this.asteroids) {
+                rock.x -= distance;
+                if (rock.health <= 0) rock.updateExplosion(deltaTime);
+            }
+            if (this.deathTime >= Config.RESTART_DELAY) {
+                if (this.input.wasPressed("Space")) return "menu";
+                if (this.input.wasPressed("KeyR")) this.restart();
+            }
             return;
         }
         this.handleDifficulty(deltaTime);
@@ -89,36 +111,28 @@ export class Game {
      * Also draws the GAME OVER and restart text.
      */
     draw() {
-        this.renderer.clear();
+        const r = this.renderer;
+        const frame = fireFrame(this.deathTime);
+        r.clear(!this.alive && frame === 0 ? "#fff" : Config.BACKGROUND_COLOR);
         this.asteroids.sort((a, b) => b.x - a.x);
-        for (const asteroid of this.asteroids) {
-            this.drawAsteroid(asteroid);
+        for (const asteroid of this.asteroids) this.drawAsteroid(asteroid);
+        if (this.alive) {
+            this.drawLasers();
+            this.drawCroshair();
         }
-        this.drawLasers();
-        this.drawCroshair();
-        this.drawHUD()
+        for (const { x, y, scale, age, explosionRow } of this.impacts) {
+            this.drawExplosion(x, y, Config.ASTEROID_RADIUS * scale,
+                Math.floor(age / Config.EXPLOSION_FRAME_DURATION), explosionRow);
+        }
+        drawCockpit(r, this);
         if (!this.alive) {
-            this.renderer.text("GAME OVER",             Config.WIDTH / 2, Config.HEIGHT / 2,      "red",   60, true);
-            this.renderer.text("Press R to play again", Config.WIDTH / 2, Config.HEIGHT / 2 + 48, "white", 21, true);
+            drawFire(r, frame);
+            if (this.deathTime >= Config.RESTART_DELAY) {
+                r.text("GAME OVER", 230, 160, "#AA0000", 60, true);
+                r.text("Press R to play again", 230, 208, "white", 21, true);
+                r.text("Press SPACE to go to menu", 230, 234, "white", 21, true);
+            }
         }
-    }
-    /**
-     * Handles drawing the HUD of the game.
-     * That involvs:
-     * - AMMO
-     * - TIME
-     * - SPEED
-     * - KILLS
-     * - HIGH SCORE
-     * - SCORE
-     */
-    drawHUD() {
-        this.renderer.text(`AMMO: ${this.ammo}/${Config.MAX_AMMO}`, 10, 20, "yellow", 14);
-        this.renderer.text(`TIME: ${Math.floor(this.elapsedTime)}sec`, 10, 40, "yellow", 14);
-        this.renderer.text(`SPEED: ${Math.floor(this.speed)}`, 10, 60, "yellow", 14);
-        this.renderer.text(`KILLS: ${this.asteroidsDestoryed}`, 10, 80, "yellow", 14);
-        this.renderer.text(`HIGH SCORE: ${Math.floor(this.highScore)}`, 140, 10, "#AAA", 14);
-        this.renderer.text(`SCORE: ${Math.floor(this.score)}`, 180, 30, "white", 14);
     }
     /**
      * Method for updating asteroid position based on player movement inputs.
@@ -183,11 +197,14 @@ export class Game {
             }
             // Asteroid colision with player and removal from world.
             if (asteroid.x <= Config.COLISION_DEPTH) {
-                if (this.isVisible(asteroid)) {
-                    this.alive = false;
-                    return;
-                }
                 this.asteroids.splice(i, 1);
+                // Test at the crossing plane even if a long frame passed the camera.
+                asteroid.x = Config.COLISION_DEPTH;
+                if (this.isVisible(asteroid)) {
+                    this.impacts.push({ ...project(asteroid.x, asteroid.y, asteroid.z), explosionRow: asteroid.explosionRow, age: 0 });
+                    this.health = Math.max(0, this.health - asteroid.health);
+                    this.alive = this.health > 0;
+                }
             }
         }
     }
@@ -199,7 +216,7 @@ export class Game {
         this.ammoTimer += deltaTime;
         while (this.ammoTimer >= Config.AMMO_REGEN_INTERVAL) {
             this.ammoTimer -= Config.AMMO_REGEN_INTERVAL;
-            this.ammo = Math.min(this.ammo + Config.AMMO_REGEN_AMOUNT, Config.MAX_AMMO);
+            this.ammo = Math.min(this.ammo + Config.AMMO_REGEN_AMOUNT, this.settings.ammo);
         }
     }
     /**
@@ -225,7 +242,7 @@ export class Game {
         const t = this.elapsedTime / T;
         const curve = t ** 4 * Math.exp(4 * (1 - t));
         let acceleration;
-        if (Config.HARD_DIFFICULTY) {
+        if (this.settings.difficulty === "Hard") {
             const u = Math.min(t, 1);
             const base = u * u * (3 - 2 * u);
             acceleration = (Config.HARD_PEAK_ACCELERATION - 1) * curve + base;
@@ -256,10 +273,7 @@ export class Game {
         if (asteroid.x <= 0) return false;
         const position = project(asteroid.x, asteroid.y, asteroid.z);
         const radius = Config.ASTEROID_RADIUS * position.scale;
-        return (
-            position.x + radius >= 0 && position.x - radius <= Config.WIDTH &&
-            position.y + radius >= 0 && position.y - radius <= Config.HEIGHT
-        );
+        return inWindshield(position.x, position.y, radius);
     }
     /**
      * Method for rewarding the player score for destroing asteroids.
@@ -269,9 +283,9 @@ export class Game {
         const range = Config.ASTEROID_REWARDS[asteroid.initialHealth - 1];
         let reward = randomInt(range[0], range[1]);
         if (asteroid.initialHealth === Config.AMMO_REWARD_HEALTH
-            && this.ammo < Config.MAX_AMMO
+            && this.ammo < this.settings.ammo
             && Math.random() < Config.AMMO_REWARD_CHANCE) {
-            this.ammo = Math.min(this.ammo + Config.AMMO_REWARD_AMMOUNT, Config.MAX_AMMO);
+            this.ammo = Math.min(this.ammo + Config.AMMO_REWARD_AMMOUNT, this.settings.ammo);
             const cost = Config.AMMO_REWARD_COST;
             reward -= randomInt(cost[0], cost[1]);
         }
@@ -349,13 +363,12 @@ export class Game {
         if (this.laserTimer <= 0) return;
         const x = Config.WIDTH  / 2;
         const y = Config.HEIGHT / 2;
-        const offset = Config.LASER_OFFSET;
         const t = this.laserTimer > Config.LASER_FRAME_DURATION ? 0 : 0.5;
         const w1 = Config.LASER_START_WIDTH;
         const w2 = Math.min(w1, Math.max(Config.LASER_END_WIDTH, 4 * Config.FOCAL_LENGTH / this.laserDistance));
-        for (const startX of [offset, Config.WIDTH - offset]) {
-            this.drawLaser(startX, Config.HEIGHT, x, y, w1,     w2,     t, Config.LASER_COLOR);
-            this.drawLaser(startX, Config.HEIGHT, x, y, w1 / 3, w2 / 3, t, Config.LASER_CORE_COLOR);
+        for (const [startX, startY] of muzzles) {
+            this.drawLaser(startX, startY, x, y, w1,     w2,     t, Config.LASER_COLOR);
+            this.drawLaser(startX, startY, x, y, w1 / 3, w2 / 3, t, Config.LASER_CORE_COLOR);
         }
     }
     /**
@@ -367,37 +380,15 @@ export class Game {
         const position = project(asteroid.x, asteroid.y, asteroid.z);
         const radius = Config.ASTEROID_RADIUS * position.scale;
         if (asteroid.health > 0) {
-            const colors = ["#555", "#999", "#DDD"];
-            this.renderer.circle(position.x, position.y, radius, colors[asteroid.health - 1]);
+            this.renderer.asteroid(asteroid.texture, asteroid.health, position.x, position.y, radius);
         } else {
-            this.drawExplosion(position.x, position.y, radius, -asteroid.health);
+            this.drawExplosion(position.x, position.y, radius, Math.abs(asteroid.health), asteroid.explosionRow);
         }
     }
-    /**
-     * Method for drawing explosions.
-     * @param {number} x the center x-position of the explosion.
-     * @param {number} y the center y-position of the explosion.
-     * @param {number} radius the radius of the explosion.
-     * @param {number} frame the current stage / frame of the explosion.
-     */
-    drawExplosion(x, y, radius, frame) {
-        const colors = ["#FFD", "#FA3", "#C52", "#632", "#432"];
-        const sizes = [1.0, 1.25, 0.875, 0.375, 0];
-        if (frame < 0 || frame >= colors.length) return;
-        if (sizes[frame] > 0) {
-            this.renderer.circle(x, y, radius * sizes[frame], colors[frame]);
-        }
-        if (frame < 2) {
-            this.renderer.circle(x, y, radius * (0.7 - frame * 0.2), "#FFF");
-        }
-        const distance = radius * (0.9 + frame * 0.35);
-        const size =     radius * (0.3 - frame * 0.05);
-        for (let i = 0; i < 12; i++) {
-            const angle = i * Math.PI / 6;
-            const px = x + Math.cos(angle) * distance;
-            const py = y + Math.sin(angle) * distance;
-            this.renderer.rect(px - size / 2, py - size / 2, size, size, colors[frame]);
-        }
+    drawExplosion(x, y, radius, frame, row) {
+        if (frame < 0 || frame >= Config.EXPLOSION_FRAMES) return;
+        // Leave room for the expanding debris around the original asteroid.
+        this.renderer.explosion(row, frame, x, y, radius * Config.EXPLOSION_SCALE);
     }
 };
 

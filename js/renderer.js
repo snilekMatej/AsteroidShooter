@@ -5,6 +5,26 @@ import { Config } from "./config.js"
  * Provides methods for drawing shapes, text, and images.
  */
 export class Renderer {
+    // Clip the trim to the dashboard so the opening matches collision geometry.
+    cockpitFrame(points, fill, trim) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, Config.WIDTH, Config.HEIGHT);
+        ctx.moveTo(...points[0]);
+        for (const point of points.slice(1)) ctx.lineTo(...point);
+        ctx.closePath();
+        ctx.clip("evenodd");
+        this.clear(fill);
+        ctx.beginPath();
+        ctx.moveTo(...points[0]);
+        for (const point of points.slice(1)) ctx.lineTo(...point);
+        ctx.closePath();
+        ctx.strokeStyle = trim;
+        ctx.lineWidth = 8;
+        ctx.stroke();
+        ctx.restore();
+    }
     constructor() {
         this.canvas = document.getElementById("gameCanvas");
         this.ctx = this.canvas.getContext("2d");
@@ -13,6 +33,36 @@ export class Renderer {
         this.canvas.style.width = `${Config.WIDTH * Config.SCALE}px`;
         this.canvas.style.height = `${Config.HEIGHT * Config.SCALE}px`;
         this.ctx.imageSmoothingEnabled = false;
+        this.asteroidAtlas = new Image();
+        this.asteroidAtlas.src = new URL("../assets/sprites/asteroids_atlas.png", import.meta.url).href;
+        this.explosionAtlas = new Image();
+        this.explosionAtlas.src = new URL("../assets/sprites/explosions_atlas.png", import.meta.url).href;
+    }
+
+    asteroid(texture, health, x, y, radius) {
+        const atlas = this.asteroidAtlas;
+        if (!atlas.complete || !atlas.naturalWidth) {
+            // Keep asteroids visible while loading or if the asset is missing.
+            this.circle(x, y, radius, ["#555", "#999", "#DDD"][health - 1]);
+            return;
+        }
+        this.drawTile(atlas, texture - 1, health - 1, x, y, radius);
+    }
+
+    explosion(row, frame, x, y, radius) {
+        const atlas = this.explosionAtlas;
+        if (!atlas.complete || !atlas.naturalWidth) {
+            this.circle(x, y, radius, ["#FFFFFF", "#FFFF55", "#FF5555", "#AA0000", "#555555"][frame]);
+            return;
+        }
+        this.drawTile(atlas, frame, row, x, y, radius);
+    }
+
+    drawTile(atlas, column, row, x, y, radius) {
+        const size = Config.SPRITE_TILE_SIZE;
+        this.ctx.drawImage(atlas,
+            column * size, row * size, size, size,
+            x - radius, y - radius, radius * 2, radius * 2);
     }
     /**
      * Clears the canvas with a specified background color.

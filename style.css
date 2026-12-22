@@ -5,7 +5,7 @@
 body {
     margin: 0;
     width: 100vw;
-    height: 100vh;
+    min-height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -19,3 +19,44 @@ canvas {
     border: 6px solid #347;
     image-rendering: pixelated;
 }
+
+#menu {
+    width: min(932px, 100%);
+    min-height: min(652px, 100vh);
+    padding: 5vh 12px;
+    background: #202848;
+    border: 6px solid #347;
+    color: yellow;
+    font: clamp(16px, 3vw, 24px) monospace;
+    text-align: center;
+}
+
+h1 {
+    color: #8f8;
+    text-shadow: 3px 3px #347;
+    font-size: clamp(24px, 5vw, 52px);
+}
+
+label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 510px;
+    gap: 8px;
+    text-align: left;
+    margin: 18px auto;
+}
+
+select, button {
+    font: inherit;
+    color: white;
+    background: #347;
+    border: 2px solid #68c;
+    padding: 8px;
+    cursor: pointer;
+}
+
+select { width: 44%; min-width: 8em; }
+button { margin: 22px auto; color: #8f8; padding: 10px 32px; }
+button:hover, select:hover, :focus-visible { outline: 2px solid #8f8; }
+small { display: block; color: #ccc; }

@@ -7,7 +7,17 @@
     <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-    <canvas id="gameCanvas" width="460" height="320"></canvas>
+    <form id="menu" tabindex="-1">
+        <h1>ASTEROID SHOOTER</h1>
+        <label>Difficulty <select name="difficulty"></select></label>
+        <label>Ammo <select name="ammo"></select></label>
+        <label>Health <select name="health"></select></label>
+        <label>Ship <select name="color"></select></label>
+        <label>Death deceleration <select name="braking"></select></label>
+        <button autofocus>START GAME</button>
+        <small>WASD / Arrows to steer · Space to fire</small>
+    </form>
+    <canvas hidden id="gameCanvas" width="460" height="320"></canvas>
     <script type="module" src="./js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,319 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../js/game.js";
+import { Asteroid } from "../js/asteroid.js";
+import { Config, menuSettings } from "../js/config.js";
+
+function setup(options = {}) {
+    const input = { isKeyDown: () => false, wasPressed: () => false };
+    const game = new Game(null, { ammo: 10, health: 3, difficulty: "Normal", ...options }, input);
+    game.asteroids = [];
+    game.spawnTimer = 1;
+    return game;
+}
+
+function impact(game) {
+    game.asteroids.push(new Asteroid(31, 0, 0, 1));
+    game.update(0.01);
+}
+
+for (const health of [1, 3, 5, 10, Infinity]) {
+    test(`one-HP impacts with hull ${health}`, () => {
+        const game = setup({ health });
+        for (let i = 1; i <= Math.min(health, 12); i++) {
+            impact(game);
+            assert.equal(game.health, health - i);
+            assert.equal(game.alive, i < health);
+            assert.equal(game.asteroids.length, 0);
+            assert.equal(game.asteroidsDestoryed, 0);
+        }
+    });
+}
+
+test("fast crossings hit, offscreen and exploding rocks do not", () => {
+    const game = setup();
+    game.speed = 900;
+    game.asteroids = [new Asteroid(50, 0, 0, 1), new Asteroid(50, 500, 0, 1), new Asteroid(50, 0, 0, 0)];
+    game.update(0.1);
+    assert.equal(game.health, 2);
+});
+
+for (const ammo of [10, 15, 20, Infinity, 0, 3, 5]) {
+    test(`ammo capacity and regeneration at ${ammo}`, () => {
+        const game = setup({ ammo });
+        game.shoot();
+        assert.equal(game.ammo, Math.max(0, ammo - 1));
+        assert.equal(game.laserTimer > 0, ammo !== 0);
+        game.handleAmmo(Config.AMMO_REGEN_INTERVAL);
+        assert.equal(game.ammo, ammo);
+        game.rewardAsteroid(new Asteroid(100, 0, 0, 3));
+        assert.equal(game.ammo, ammo);
+    });
+}
+
+test("nearest target takes damage and rewards a kill only once", () => {
+    const game = setup();
+    const near = new Asteroid(100, 0, 0, 2);
+    const far = new Asteroid(300, 0, 0, 2);
+    game.asteroids = [far, near];
+    game.shoot();
+    assert.equal(game.score, 0);
+    game.shoot();
+    assert.ok(game.score > 0);
+    game.shoot();
+    assert.equal(far.health, 1);
+    assert.equal(game.asteroidsDestoryed, 1);
+});
+
+test("death freezes score and R restores settings while retaining high score", () => {
+    const game = setup({ health: 1, ammo: 5 });
+    game.update(0.1);
+    game.shoot();
+    impact(game);
+    const best = game.score;
+    assert.ok(best > 0);
+    game.update(0.1);
+    assert.equal(game.score, best);
+    game.input.wasPressed = key => key === "KeyR";
+    game.update(0.1);
+    assert.equal(game.alive, false);
+    game.update(0.8);
+    assert.equal(game.highScore, best);
+    assert.equal(game.score, 0);
+    assert.equal(game.ammo, 5);
+    assert.equal(game.health, 1);
+    assert.ok(game.alive);
+    assert.equal(game.asteroids.length, Config.INITIAL_ASTEROIDS);
+});
+
+test("hard mode keeps accelerating faster late in a run", () => {
+    const normal = setup();
+    const hard = setup({ difficulty: "Hard" });
+    for (const game of [normal, hard]) {
+        game.elapsedTime = Config.PEAK_ACCELERATION_TIME * 3;
+        game.handleDifficulty(0.1);
+    }
+    assert.ok(hard.speed > normal.speed);
+});
+
+import { drawCockpit, fireFrame } from "../js/cockpit.js";
+
+test("flash, four ignition frames, then seven repeating flame frames", () => {
+    assert.deepEqual(Array.from({ length: 19 }, (_, i) => fireFrame(i * 0.16)),
+        [0,1,2,3,4,5,6,7,8,9,10,11,5,6,7,8,9,10,11]);
+    assert.equal(fireFrame(0.159), 0);
+});
+
+test("braking is constant and menu can interrupt it after one second", () => {
+    for (const speed of [300, 600]) {
+        const game = setup({ health: 1 });
+        impact(game);
+        game.speed = speed;
+        game.input.wasPressed = key => key === "Space";
+        assert.equal(game.update(0.5), undefined);
+        assert.equal(game.update(0.5), "menu");
+        assert.equal(game.speed, speed - 150);
+        game.update(1);
+        assert.equal(game.speed, speed - 300);
+        game.update(4);
+        assert.equal(game.speed, 0);
+    }
+});
+
+test("unlimited hull fills all ten segments and death shows delayed commands", () => {
+    const game = setup({ health: Infinity });
+    const calls = [];
+    game.renderer = new Proxy({}, { get: (_, method) => (...args) => calls.push([method, ...args]) });
+    game.draw();
+    assert.equal(calls.filter(call => call.includes("#88ff88")).length, 10);
+    game.health = 1;
+    impact(game);
+    game.draw();
+    assert.ok(calls.some(call => call[0] === "clear" && call[1] === "#fff"));
+    const hasMenu = () => calls.some(call => call.includes("Press SPACE to go to menu"));
+    assert.ok(!hasMenu());
+    game.update(1);
+    game.draw();
+    assert.ok(hasMenu());
+});
+
+test("damage uses remaining HP and a surviving impact still explodes", () => {
+    const game = setup();
+    game.asteroids.push(new Asteroid(31, 0, 0, 3));
+    game.shoot();
+    game.update(0.01);
+    assert.equal(game.health, 1);
+    assert.ok(game.alive);
+    const frames = [];
+    game.renderer = new Proxy({}, { get: () => () => {} });
+    game.drawExplosion = (x, y, radius, frame) => frames.push([x, y, frame]);
+    game.draw();
+    game.update(0.08);
+    game.draw();
+    game.update(0.33);
+    game.draw();
+    assert.deepEqual(frames, [[230,160,0], [230,160,1]]);
+    assert.equal(game.asteroidsDestoryed, 0);
+});
+
+test("three HP destroys three hull and simultaneous impacts each explode", () => {
+    const game = setup();
+    game.asteroids.push(new Asteroid(31, 0, 0, 3));
+    game.update(0.01);
+    assert.equal(game.health, 0);
+    assert.equal(game.alive, false);
+    assert.equal(game.impacts.length, 1);
+    game.restart();
+    game.asteroids = [new Asteroid(31, 5, 0, 2), new Asteroid(31, -5, 0, 3)];
+    game.update(0.01);
+    assert.equal(game.health, 0);
+    assert.equal(game.impacts.length, 2);
+    game.restart();
+    assert.equal(game.impacts.length, 0);
+});
+
+test("cockpit uses each ship color and fills the vertical hull from below", () => {
+    const backgrounds = new Set();
+    for (const color of Config.SHIP_COLORS) {
+        const game = setup({ color, health: 5 });
+        game.health = 3;
+        const bars = [];
+        const labels = [];
+        drawCockpit({
+            text(value, x, y, ink) {
+                assert.equal(ink, color);
+                labels.push(value);
+            },
+            cockpitFrame(points, fill) {
+                if (fill !== color) backgrounds.add(fill);
+            },
+            rect(x, y, w, h, fill) {
+                if (fill === "#88ff88") bars.push([x, y]);
+            }
+        }, game);
+        assert.equal(labels.at(-1), "HULL");
+        assert.equal(bars.length, 3);
+        assert.ok(bars.every(([x]) => x === bars[0][0]));
+        assert.ok(bars[0][1] > bars[1][1] && bars[1][1] > bars[2][1]);
+    }
+    assert.equal(backgrounds.size, Config.SHIP_COLORS.length);
+});
+
+test("cockpit masks hidden disks but allows partial edge and corner hits", () => {
+    const game = setup();
+    // At depth 200 the projection has unit scale and radius 20.
+    const visible = (x,y) => game.isVisible(new Asteroid(200, x-230, 160-y, 1));
+    assert.equal(visible(50, 42), false);
+    assert.equal(visible(420, 42), false);
+    assert.equal(visible(30, 250), false);
+    assert.equal(visible(434, 240), false);
+    assert.equal(visible(230, 160), true);
+    assert.equal(visible(60, 250), true);
+    assert.equal(visible(86, 62), true);
+});
+
+test("a collision-plane disk hidden by the left panel does no damage", () => {
+    const game = setup();
+    game.asteroids = [new Asteroid(31, -49, -20, 3)];
+    game.update(0.01);
+    assert.equal(game.health, 3);
+    assert.equal(game.impacts.length, 0);
+});
+
+import { Renderer } from "../js/renderer.js";
+import { readFileSync } from "node:fs";
+
+test("atlas has five columns and three rows of 64px tiles", () => {
+    const png = readFileSync(new URL("../assets/sprites/asteroids_atlas.png", import.meta.url));
+    assert.equal(png.readUInt32BE(16), 320);
+    assert.equal(png.readUInt32BE(20), 192);
+});
+
+test("damage changes the atlas row, keeps the column and ends with an explosion", () => {
+    const game = setup({ ammo: Infinity });
+    const atlas = { complete: true, naturalWidth: 320 };
+    const calls = [];
+    game.renderer = Object.assign(Object.create(Renderer.prototype), {
+        asteroidAtlas: atlas,
+        ctx: { drawImage: (...args) => calls.push(args) }
+    });
+    let explosions = 0;
+    game.drawExplosion = () => explosions++;
+    for (let texture = 1; texture <= 5; texture++) {
+        const rock = new Asteroid(200, 0, 0, 3);
+        assert.ok(Number.isInteger(rock.texture) && rock.texture >= 1 && rock.texture <= 5);
+        rock.texture = texture;
+        game.asteroids = [rock];
+        for (const row of [128, 64, 0]) {
+            game.drawAsteroid(rock);
+            assert.deepEqual(calls.shift(), [atlas, (texture-1)*64, row, 64, 64, 210, 140, 40, 40]);
+            game.shoot();
+        }
+        game.drawAsteroid(rock);
+        assert.equal(calls.length, 0);
+        assert.equal(explosions, texture);
+    }
+});
+
+test("all three explosion types play five frames left to right on kills and impacts", () => {
+    const png = readFileSync(new URL("../assets/sprites/explosions_atlas.png", import.meta.url));
+    assert.equal(png.readUInt32BE(16), 320);
+    assert.equal(png.readUInt32BE(20), 192);
+    for (const hit of [false, true]) {
+        for (let row = 0; row < 3; row++) {
+            const game = setup();
+            const atlas = { complete: true, naturalWidth: 320 };
+            const calls = [];
+            const renderer = Object.assign(Object.create(Renderer.prototype), {
+                explosionAtlas: atlas,
+                canvas: { width: Config.WIDTH, height: Config.HEIGHT },
+                ctx: new Proxy({ drawImage: (...args) => calls.push(args) },
+                    { get: (target, key) => target[key] ?? (() => {}) })
+            });
+            game.renderer = renderer;
+            const rock = new Asteroid(hit ? 31 : 600, 0, 0, 1);
+            rock.explosionRow = row;
+            game.asteroids = [rock];
+            if (hit) game.update(0.01);
+            else game.shoot();
+            for (let frame = 0; frame < 5; frame++) {
+                game.draw();
+                assert.equal(calls.length, 1);
+                assert.deepEqual(calls.shift().slice(0,5), [atlas, frame*64, row*64, 64, 64]);
+                game.update(0.08);
+            }
+            game.draw();
+            assert.equal(calls.length, 0);
+        }
+    }
+});
+
+test("menu defaults and typed settings come from config", () => {
+    assert.deepEqual(menuSettings(), {
+        difficulty: "Normal", ammo: 10, health: 3, color: "#FF5555", braking: 150
+    });
+    assert.deepEqual(menuSettings({ difficulty: "Hard", ammo: "None", health: "Unlimited", color: "Grey", braking: "Off" }), {
+        difficulty: "Hard", ammo: 0, health: Infinity, color: "#AAAAAA", braking: 0
+    });
+});
+
+for (const [label, rate] of Object.entries(Config.MENU.braking)) {
+    test("death deceleration and restart timing on " + label, () => {
+        const game = setup({ ...menuSettings({ braking: label }), health: 1 });
+        impact(game);
+        game.speed = 300;
+        const rock = new Asteroid(900, 0, 0, 1);
+        game.asteroids = [rock];
+        game.input.wasPressed = key => key === "Space";
+        assert.equal(game.update(0.5), undefined);
+        assert.equal(game.update(0.5), "menu");
+        assert.equal(game.speed, 300 - rate);
+        assert.equal(rock.x, 600 + rate / 2);
+        game.update(4);
+        assert.equal(game.speed, rate ? 0 : 300);
+        game.input.wasPressed = key => key === "KeyR";
+        game.update(0.01);
+        assert.ok(game.alive);
+        assert.equal(game.settings.braking, rate);
+    });
+}
