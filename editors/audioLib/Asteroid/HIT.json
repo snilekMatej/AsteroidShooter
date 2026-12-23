@@ -1,0 +1,48 @@
+{
+  "kind": "Effect",
+  "wave": "Noise",
+  "ms": 85,
+  "rate": 16000,
+  "bits": 8,
+  "Frequency": [
+    [
+      0,
+      320,
+      "Exponential"
+    ],
+    [
+      1,
+      55,
+      "Linear"
+    ]
+  ],
+  "Volume": [
+    [
+      0,
+      90,
+      "Smooth"
+    ],
+    [
+      0.15,
+      25,
+      "Smooth"
+    ],
+    [
+      1,
+      0,
+      "Linear"
+    ]
+  ],
+  "Duty": [
+    [
+      0,
+      25,
+      "Linear"
+    ],
+    [
+      1,
+      50,
+      "Linear"
+    ]
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "kind": "Effect",
+  "wave": "Pulse",
+  "ms": 200,
+  "rate": 16000,
+  "bits": 8,
+  "Frequency": [
+    [
+      0,
+      1200.0,
+      "Exponential"
+    ],
+    [
+      1,
+      90,
+      "Linear"
+    ]
+  ],
+  "Volume": [
+    [
+      0,
+      52.366647,
+      "Smooth"
+    ],
+    [
+      0.55,
+      37.419988,
+      "Linear"
+    ],
+    [
+      1,
+      0,
+      "Linear"
+    ]
+  ],
+  "Duty": [
+    [
+      0,
+      25,
+      "Linear"
+    ],
+    [
+      1,
+      50,
+      "Linear"
+    ]
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "kind": "Effect",
+  "wave": "Sawtooth",
+  "ms": 510,
+  "rate": 16000,
+  "bits": 8,
+  "Frequency": [
+    [
+      0,
+      940,
+      "Exponential"
+    ],
+    [
+      1,
+      40,
+      "Linear"
+    ]
+  ],
+  "Volume": [
+    [
+      0,
+      90,
+      "Smooth"
+    ],
+    [
+      0.55,
+      60,
+      "Linear"
+    ],
+    [
+      1,
+      0,
+      "Linear"
+    ]
+  ],
+  "Duty": [
+    [
+      0,
+      25,
+      "Linear"
+    ],
+    [
+      1,
+      50,
+      "Linear"
+    ]
+  ]
+}
