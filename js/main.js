@@ -1,10 +1,11 @@
-import { awards, configChanged } from "./diodes.js";
+import { Profiles } from "./profiles.js";
+import { Tutorial } from "./tutorial.js";
+import { configChanged } from "./diodes.js";
 import { Renderer } from "./renderer.js";
 import { Game } from "./game.js";
 import { Input } from "./input.js";
-import { Config, menuSettings } from "./config.js";
+import { Menu } from "./menu.js";
 
-const menu = document.getElementById("menu");
 const configCheck = fetch(new URL("./config.js", import.meta.url), { cache: "no-store" })
     .then(async response => {
         if (!response.ok) throw new Error(response.statusText);
@@ -14,87 +15,126 @@ const configCheck = fetch(new URL("./config.js", import.meta.url), { cache: "no-
         console.warn("Could not verify config.js", error);
         return false;
     });
-for (const [name, choices] of Object.entries(Config.MENU)) {
-    const select = menu.elements.namedItem(name);
-    for (const label of Object.keys(choices)) select.add(new Option(label, label));
-}
-const key = "asteroidShooter.achievements.v1";
-const status = document.querySelector("#saveStatus");
-const saved = new Set();
-function refresh() {
-    document.querySelector("#count").textContent = saved.size + "/" + awards.length;
-    document.querySelector("#awards").replaceChildren(...awards.map((name, i) => {
-        const item = document.createElement("li");
-        const done = saved.has(i);
-        item.classList.toggle("earned", done);
-        item.textContent = (i + 1).toString(16).toUpperCase() + "  " + (done ? "[X] " : "[ ] ") + name;
-        return item;
-    }));
+const renderer = new Renderer();
+const canvas = renderer.canvas;
+const input = new Input();
+let storage;
+try { storage = window.localStorage; } catch { /* use the session cache */ }
+const profiles = new Profiles(storage);
+const menu = new Menu(profiles.current.awards);
+function syncProfile() {
+    menu.name = profiles.name;
+    menu.saved = profiles.current.awards;
+    menu.seen = profiles.current.seen;
+    menu.message = profiles.unavailable ? "SESSION ONLY - STORAGE UNAVAILABLE" : "";
 }
 function save() {
-    try {
-        localStorage.setItem(key, JSON.stringify([...saved]));
-        status.textContent = "";
-    } catch {
-        status.textContent = "Session only";
-    }
-    refresh();
+    profiles.save();
+    syncProfile();
 }
-try {
-    for (const id of JSON.parse(localStorage.getItem(key) || "[]")) {
-        if (Number.isInteger(id) && awards[id]) saved.add(id);
+syncProfile();
+
+let game = null, loading = true;
+async function activate(id, direction) {
+    if (game || loading) return;
+    const action = menu.activate(id, direction);
+    if (action === "clear") {
+        profiles.current.awards.clear();
+        save();
     }
-} catch {
-    status.textContent = "Could not load saved achievements";
-}
-refresh();
-document.querySelector("#reset").addEventListener("click", () => {
-    if (!confirm("Clear all saved achievements on this browser?")) return;
-    saved.clear();
-    save();
-});
-const renderer = new Renderer();
-const input = new Input();
-let highScore = 0;
-const start = menu.querySelector("button");
-menu.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (start.disabled) return;
-    const settings = menuSettings(Object.fromEntries(new FormData(menu)));
-    start.disabled = true;
+    if (action === "rename") {
+        profiles.select(menu.draft);
+        save();
+    }
+    const practice = action === "tutorial";
+    if (!practice && action !== "start") return;
+    loading = true;
+    canvas.style.cursor = "default";
+    const settings = menu.settings;
     try {
         await renderer.loadCockpit(settings.color);
+        const Mode = practice ? Tutorial : Game;
+        game = new Mode(renderer, settings, input);
+        profiles.current.seen = true;
+        save();
+        const run = game;
+        configCheck.then(changed => { run.configChanged = changed; });
+        if (!practice) {
+            game.highScore = profiles.current.best;
+            game.achievements = profiles.current.awards;
+            game.onUnlock = save;
+        }
+        input.update();
     } catch (error) {
         console.error(error);
-        start.textContent = "Assets unavailable - Retry";
-        return;
+        menu.message = "ASSETS UNAVAILABLE - RETRY";
     } finally {
-        start.disabled = false;
+        loading = false;
     }
-    start.textContent = "START GAME";
-    input.update();
-    const game = new Game(renderer, settings, input);
-    configCheck.then(changed => { game.configChanged = changed; });
-    game.highScore = highScore;
-    game.achievements = saved;
-    game.onUnlock = save;
-    menu.hidden = true;
-    renderer.canvas.hidden = false;
+}
 
-    let lastTime = performance.now();
-    function gameLoop(currentTime) {
-        const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.1);
-        lastTime = currentTime;
-        if (game.update(deltaTime) === "menu") {
-            highScore = game.highScore;
-            renderer.canvas.hidden = true;
-            menu.hidden = false;
-            menu.focus();
+function hit(event) {
+    const rect = canvas.getBoundingClientRect();
+    return menu.hit((event.clientX - rect.left) * canvas.width / rect.width,
+        (event.clientY - rect.top) * canvas.height / rect.height);
+}
+canvas.addEventListener("pointermove", event => {
+    if (game || loading) return;
+    const id = hit(event);
+    canvas.style.cursor = id === undefined ? "default" : "pointer";
+    if (id !== undefined) menu.focus = id;
+});
+canvas.addEventListener("click", event => activate(hit(event)));
+window.addEventListener("keydown", event => {
+    if (game || loading || event.repeat) return;
+    if (menu.page === "name" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key === "Backspace" || /^[ -~]$/.test(event.key)) {
+            if (menu.replaceName) menu.draft = "";
+            menu.replaceName = false;
+            menu.draft = event.key === "Backspace" ? menu.draft.slice(0,-1)
+                : (menu.draft + event.key).slice(0,12);
+            event.preventDefault();
             return;
         }
-        game.draw();
-        game.input.update();
-        requestAnimationFrame(gameLoop);
     }
-    requestAnimationFrame(gameLoop);
+    switch (event.code) {
+        case "ArrowUp": menu.move(-1); break;
+        case "ArrowDown": menu.move(1); break;
+        case "ArrowLeft":
+        case "ArrowRight": {
+            const step = event.code === "ArrowLeft" ? -1 : 1;
+            if (menu.focus in menu.settings) activate(menu.focus, step);
+            else menu.move(step);
+            break;
+        }
+        case "Enter":
+        case "Space": activate(menu.focus); break;
+        case "Escape": activate("cancel"); break;
+        default: return;
+    }
+    event.preventDefault();
+});
+
+let lastTime;
+function frame(now) {
+    const dt = Math.min((now - (lastTime ?? now)) / 1000, .1);
+    lastTime = now;
+    if (game && game.update(dt) === "menu") {
+        if (!(game instanceof Tutorial)) profiles.current.best = game.highScore;
+        game = null;
+        menu.focus = "start";
+    }
+    if (game) game.draw();
+    else menu.draw(renderer, dt);
+    input.update();
+    requestAnimationFrame(frame);
+}
+
+Promise.all([renderer.font.decode(), renderer.starAtlas.decode()]).then(() => {
+    loading = false;
+    requestAnimationFrame(frame);
+}).catch(error => {
+    console.error(error);
+    renderer.ctx.fillStyle = "#FF5555";
+    renderer.ctx.fillText("Menu assets unavailable. Reload to retry.", 100, 160);
 });

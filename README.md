@@ -10,6 +10,28 @@ Survive for as long as possible while travelling through an asteroid field. Avoi
 
 ## Controls
 
+Click **NAME**, type up to 12 printable ASCII characters and press Enter to save. Leave the field blank for `?ANONYM?`. Names are case-sensitive. The first launch for each name offers **TUTORIAL** or **IGNORE**. Both choices dismiss the offer for that name.
+
+Select **TUTORIAL** anytime to practice in the cockpit. Steer, aim and destroy the three stationary targets in any order. Then fly into a brown asteroid and two gray ones. Training uses five hull points and its own ammo settings. Practice does not change saved achievements or your session best. Escape leaves practice early. After the final explosion, press Space to return.
+
+### How browser profiles work
+
+The browser provides `localStorage`, a collection of named strings that survives a page reload. Each pilot gets a separate key. For example, try this in the browser console on a local copy of the game. It uses a separate practice key.
+
+```js
+const name = "PILOT";
+const key = "demo.player." + name;
+const progress = { awards: [0, 3], seen: true };
+localStorage.setItem(key, JSON.stringify(progress));
+const restored = JSON.parse(localStorage.getItem(key));
+console.log(restored.awards, restored.seen);
+localStorage.removeItem(key);
+```
+
+Change the name and the lookup reads a different record. A missing key returns `null`. In [profiles.js](js/profiles.js), `select()` opens that record or creates an empty profile. It converts the award array to a Set so each achievement appears once. `save()` converts it back to an array before writing JSON and remembers the active name separately. In [main.js](js/main.js), `syncProfile()` points the menu at the selected player's awards. The session best stays in memory.
+
+These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. The old unnamed achievements belong to `?ANONYM?`.
+
 | Key | Action |
 |---|---|
 | W / Up Arrow | Look up |
@@ -80,10 +102,9 @@ Run `npm test` with Node.js 16.20 or newer. No packages need to be installed.
 
 ### Death deceleration
 
-The starting menu controls how fast the ship slows after a fatal collision.
-Slow, Normal and Fast reduce speed by 75, 150 and 300 units per second.
-Off keeps the ship coasting. All four settings allow restart or menu access
-after the same one-second delay.
+Set `DEATH_STOP_SECONDS` in `js/config.js` to adjust the time from a fatal
+collision to a complete stop at any speed. The default is 2 seconds. Zero
+stops immediately. Flame timing and the one-second restart delay are independent.
 
 Edit the MENU section of js/config.js to change choices and values.
 The first choice for each setting is selected by default.
@@ -103,7 +124,9 @@ the desired foreground color. Coordinates start at the upper left.
 
 Read each lower panel left to right, top row 1–6 then bottom row 7–C. A, B and C mean 10, 11 and 12. The top strip runs from 1 to D. Orange lights use DOS brown and yellow. Red lights mark warnings. Black means off.
 
-After death, wait one second. Press **R** to restart or **Space** to return to the menu. The right-hand menu checklist remembers achievements in this browser. **Reset achievements** clears that list after confirmation. It leaves the score and settings alone. If browser storage is unavailable, progress lasts only for this page session.
+After death, wait one second. Press **R** to restart or **Space** to return to the menu. Click a setting to cycle its value or use Up/Down to select and Left/Right to adjust. Enter or Space activates the selected control. Escape returns to the main menu.
+
+Gold stars at the top mark achievements saved in this browser. Hover for a hint or click any achievement star to open the full list. The red **!** star clears achievements after confirmation. It leaves the score and settings alone. If browser storage is unavailable, progress lasts only for this page session.
 
 ### Lower left · weapons and flight
 

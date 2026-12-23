@@ -40,7 +40,6 @@ export class Renderer {
         this.canvas.width = Config.WIDTH;
         this.canvas.height = Config.HEIGHT;
         this.canvas.style.width = `${Config.WIDTH * Config.SCALE}px`;
-        this.canvas.style.height = `${Config.HEIGHT * Config.SCALE}px`;
         this.ctx.imageSmoothingEnabled = false;
         this.font = new Image();
         this.font.src = new URL("../assets/fonts/ascii_dos.png", import.meta.url).href;

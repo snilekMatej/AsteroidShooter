@@ -1,90 +1,13 @@
-* {
-    box-sizing: border-box;
-}
-
 body {
     margin: 0;
-    width: 100vw;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background-color: #68C;
-}
-
-canvas {
-    flex-shrink: 0;
-    box-sizing: content-box;
-    background-color: #459;
-    border: 6px solid #347;
-    image-rendering: pixelated;
-}
-
-#menu {
-    width: min(932px, 100%);
-    min-height: min(652px, 100vh);
-    padding: 5vh 12px;
-    background: #202848;
-    border: 6px solid #347;
-    color: yellow;
-    font: clamp(16px, 3vw, 24px) monospace;
-    text-align: center;
-}
-
-h1 {
-    color: #8f8;
-    text-shadow: 3px 3px #347;
-    font-size: clamp(24px, 5vw, 52px);
-}
-
-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    max-width: 510px;
-    gap: 8px;
-    text-align: left;
-    margin: 18px auto;
-}
-
-select, button {
-    font: inherit;
-    color: white;
-    background: #347;
-    border: 2px solid #68c;
-    padding: 8px;
-    cursor: pointer;
-}
-
-select { width: 44%; min-width: 8em; }
-button { margin: 22px auto; color: #8f8; padding: 10px 32px; }
-button:hover, select:hover, :focus-visible { outline: 2px solid #8f8; }
-small { display: block; color: #ccc; }
-
-#menu:not([hidden]) {
+    min-height: 100dvh;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 335px;
-    align-items: center;
-    gap: 24px;
-    padding: 24px;
+    place-items: center;
+    background: #000;
 }
-#menu h1 { font-size: clamp(24px, 4vw, 42px); }
-#menu label { font-size: 19px; }
-aside {
-    background: #10172e;
-    border: 2px solid #347;
-    padding: 16px;
-    text-align: left;
-    font-size: 15px;
-}
-aside h2 { font-size: 18px; margin: 0 0 14px; color: #ffff55; }
-#count { float: right; color: #55ffff; }
-#awards { padding: 0; list-style: none; color: #b7c3dd; }
-#awards li { padding: 7px 0; white-space: pre-wrap; border-bottom: 1px solid #263256; }
-#awards .earned { color: #55ff55; }
-#reset { display: block; margin: 14px auto 0; color: #fff; padding: 8px 14px; }
-@media (max-width: 800px) {
-    #menu:not([hidden]) { grid-template-columns: 1fr; padding: 12px; }
-    aside { width: min(100%, 510px); margin: auto; }
-    #menu label { font-size: 16px; }
+canvas {
+    max-width: min(100vw, 143.75dvh);
+    height: auto;
+    image-rendering: pixelated;
+    touch-action: manipulation;
 }

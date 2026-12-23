@@ -9,7 +9,7 @@ export const awards = [
 ];
 
 // Update this fingerprint when shipping a new stock config.js.
-const stockConfig = "53d6e57e0cffc9a44db64ccb556969457a40e2b7e87e9d28bfbd2dffcb525cc4";
+const stockConfig = "ff77625c554bb05f1b44fe26d3d841ecfea4da69d64a20e15d52351d1def710b";
 export async function configChanged(bytes, subtle = globalThis.crypto.subtle) {
     const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
     return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") !== stockConfig;

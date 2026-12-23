@@ -21,9 +21,7 @@ export const Config = {
         color: {
             Red: "#FF5555", Blue: "#5555FF", Green: "#55FF55",
             Yellow: "#FFFF55", Magenta: "#FF55FF", Grey: "#AAAAAA"
-        },
-        // Speed lost per second after death. Zero keeps the ship coasting.
-        braking: { Normal: 150, Slow: 75, Fast: 300, Off: 0 }
+        }
     },
     get SHIP_COLORS() { return Object.values(this.MENU.color); },
 
@@ -76,6 +74,7 @@ export const Config = {
 
     // Player
     RESTART_DELAY: 1,
+    DEATH_STOP_SECONDS: 2, // Linear slowdown from impact speed. Zero stops immediately.
     ROTATION_SPEED: Math.PI / 12,
     COLISION_DEPTH: 30,
 

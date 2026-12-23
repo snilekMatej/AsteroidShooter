@@ -79,10 +79,11 @@ export class Game {
         }
         this.laserTimer = Math.max(0, this.laserTimer - deltaTime);
         if (!this.alive) {
+            const remaining = Math.max(0, Config.DEATH_STOP_SECONDS - this.deathTime);
             this.deathTime += deltaTime;
-            const { braking } = this.settings;
-            const nextSpeed = Math.max(0, this.speed - braking * deltaTime);
-            const distance = (this.speed + nextSpeed) / 2 * (braking ? Math.min(deltaTime, this.speed / braking) : deltaTime);
+            const moving = Math.min(deltaTime, remaining);
+            const nextSpeed = remaining ? this.speed * (remaining - moving) / remaining : 0;
+            const distance = (this.speed + nextSpeed) / 2 * moving;
             this.speed = nextSpeed;
             for (const rock of this.asteroids) {
                 rock.x -= distance;
@@ -90,7 +91,7 @@ export class Game {
             }
             if (this.deathTime >= Config.RESTART_DELAY) {
                 if (this.input.wasPressed("Space")) return "menu";
-                if (this.input.wasPressed("KeyR")) this.restart();
+                if (this.input.wasPressed("KeyR")) this.restartAfterDeath();
             }
             return;
         }
@@ -106,7 +107,7 @@ export class Game {
             this.handleSpawning(deltaTime);
             this.handleScore(deltaTime);
             if (Math.floor(this.score) > best) this.panel.best = true;
-            updateInstruments(this);
+            if (this.trackAchievements) updateInstruments(this);
         }
     }
     /**
@@ -140,11 +141,17 @@ export class Game {
         if (!this.alive) {
             r.fire(fireFrame(this.deathTime));
             if (this.deathTime >= Config.RESTART_DELAY) {
-                r.text("GAME OVER", 230, 136, "#AA0000", Config.GAME_OVER_SCALE);
-                r.text("Press R to play again", 230, 176, "#FFFFFF");
-                r.text("Press SPACE to go to menu", 230, 196, "#FFFFFF");
+                this.drawDeathMessage(r);
             }
         }
+    }
+    get trackAchievements() { return true; }
+    restartAfterDeath() { this.restart(); }
+
+    drawDeathMessage(r) {
+        r.text("GAME OVER", 230, 136, "#AA0000", Config.GAME_OVER_SCALE);
+        r.text("Press R to play again", 230, 176, "#FFFFFF");
+        r.text("Press SPACE to go to menu", 230, 196, "#FFFFFF");
     }
     /**
      * Method for updating asteroid position based on player movement inputs.
@@ -217,7 +224,7 @@ export class Game {
                 this.asteroids.splice(i, 1);
                 // Test at the crossing plane even if a long frame passed the camera.
                 asteroid.x = Config.COLISION_DEPTH;
-                if (this.isVisible(asteroid)) {
+                if (this.isVisible(asteroid) && this.acceptImpact(asteroid)) {
                     this.impacts.push({ ...project(asteroid.x, asteroid.y, asteroid.z), explosionRow: asteroid.explosionRow, age: 0 });
                     this.panel.hit = this.elapsedTime;
                     this.health = Math.max(0, this.health - asteroid.health);
@@ -226,6 +233,8 @@ export class Game {
             }
         }
     }
+    acceptImpact() { return true; }
+
     /**
      * Method for updating ammunition.
      * @param {number} deltaTime - current time difference.

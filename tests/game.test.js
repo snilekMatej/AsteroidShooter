@@ -151,9 +151,9 @@ test("braking is constant and menu can interrupt it after one second", () => {
         game.input.wasPressed = key => key === "Space";
         assert.equal(game.update(0.5), undefined);
         assert.equal(game.update(0.5), "menu");
-        assert.equal(game.speed, speed - 150);
+        assert.equal(game.speed, speed / 2);
         game.update(1);
-        assert.equal(game.speed, speed - 300);
+        assert.equal(game.speed, 0);
         game.update(4);
         assert.equal(game.speed, 0);
     }
@@ -423,33 +423,48 @@ test("all three explosion types play five frames left to right on kills and impa
 
 test("menu defaults and typed settings come from config", () => {
     assert.deepEqual(menuSettings(), {
-        difficulty: "Normal", ammo: 10, health: 3, color: "#FF5555", braking: 150
+        difficulty: "Normal", ammo: 10, health: 3, color: "#FF5555"
     });
-    assert.deepEqual(menuSettings({ difficulty: "Hard", ammo: "None", health: "Unlimited", color: "Grey", braking: "Off" }), {
-        difficulty: "Hard", ammo: 0, health: Infinity, color: "#AAAAAA", braking: 0
+    assert.deepEqual(menuSettings({ difficulty: "Hard", ammo: "None", health: "Unlimited", color: "Grey" }), {
+        difficulty: "Hard", ammo: 0, health: Infinity, color: "#AAAAAA"
     });
 });
 
-for (const [label, rate] of Object.entries(Config.MENU.braking)) {
-    test("death deceleration and restart timing on " + label, () => {
-        const game = setup({ ...menuSettings({ braking: label }), health: 1 });
-        impact(game);
-        game.speed = 300;
-        const rock = new Asteroid(900, 0, 0, 1);
-        game.asteroids = [rock];
-        game.input.wasPressed = key => key === "Space";
-        assert.equal(game.update(0.5), undefined);
-        assert.equal(game.update(0.5), "menu");
-        assert.equal(game.speed, 300 - rate);
-        assert.equal(rock.x, 600 + rate / 2);
-        game.update(4);
-        assert.equal(game.speed, rate ? 0 : 300);
-        game.input.wasPressed = key => key === "KeyR";
-        game.update(0.01);
-        assert.ok(game.alive);
-        assert.equal(game.settings.braking, rate);
-    });
-}
+test("death stop duration clips travel and leaves restart independent", () => {
+    const original = Config.DEATH_STOP_SECONDS;
+    try {
+        for (const seconds of [0, .25, 1, 4]) {
+            Config.DEATH_STOP_SECONDS = seconds;
+            const game = setup({ health: 1 });
+            impact(game);
+            game.speed = 300;
+            const rock = new Asteroid(900, 0, 0, 1);
+            game.asteroids = [rock];
+            game.input.wasPressed = key => key === "KeyR";
+            game.update(.5);
+            assert.equal(game.alive, false);
+            const moving = Math.min(.5, seconds);
+            const speed = seconds ? 300 * (1 - moving / seconds) : 0;
+            assert.equal(game.speed, speed);
+            assert.equal(rock.x, 900 - moving * (300 + speed) / 2);
+            game.update(.5);
+            assert.ok(game.alive);
+        }
+    } finally {
+        Config.DEATH_STOP_SECONDS = original;
+    }
+});
+
+test("menu labels are compact and diagonal corners are outside the buttons", () => {
+    const menu = new Menu(new Set());
+    const words = [];
+    menu.draw({ clear(){}, starfield(){}, rect(){}, text(value){ words.push(value); } }, 0);
+    assert.ok(words.join("").includes("COLOR:REDDIFF:NORMALHP:3AMMO:10START GAME"));
+    assert.equal(menu.hit(38,111), undefined);
+    assert.equal(menu.hit(173,134), undefined);
+    assert.equal(menu.hit(38,134), "color");
+    assert.equal(menu.hit(173,111), "color");
+});
 
 test("ammo gauge and both recharge strips follow the selected capacity", () => {
     for (const ammo of Object.values(Config.MENU.ammo)) {
@@ -559,7 +574,7 @@ import { lights, updateInstruments, drawDiodes, configChanged } from "../js/diod
 import { webcrypto } from "node:crypto";
 
 test("2-6 checks file bytes independently of menu settings and survives restart", async () => {
-    const g = setup({ difficulty: "Hard", ammo: Infinity, health: 10, color: "#5555FF", braking: 0 });
+    const g = setup({ difficulty: "Hard", ammo: Infinity, health: 10, color: "#5555FF" });
     const bytes = readFileSync(new URL("../js/config.js", import.meta.url));
     g.configChanged = await configChanged(bytes, webcrypto.subtle);
     assert.equal(lights(g)[1][5], false);
@@ -662,4 +677,210 @@ test("shots and impacts reset streaks including unlimited hull hits", () => {
     assert.ok(g.panel.run.has(8));
     assert.ok(!g.panel.run.has(9));
     assert.ok(!g.panel.run.has(10));
+});
+
+import { Menu } from "../js/menu.js";
+
+test("canvas settings wrap, hit boxes match and launch uses typed values", () => {
+    const menu = new Menu(new Set());
+    assert.deepEqual(menu.settings, menuSettings());
+    for (const [field, values] of Object.entries(Config.MENU)) {
+        const [,x,y] = menu.controls().find(([id]) => id === field);
+        for (const value of Object.values(values)) {
+            assert.equal(menu.settings[field], value);
+            menu.activate(menu.hit(x+5,y+5));
+        }
+    }
+    assert.deepEqual(menu.settings, menuSettings());
+    menu.seen = true;
+    assert.equal(menu.activate(menu.hit(230,260)), "start");
+    assert.equal(menu.hit(0,0), undefined);
+});
+
+test("menu skips reserved colors and clients cannot change shared rules", () => {
+    const menu = new Menu(new Set(), {host:false,taken:new Set(["#FF5555","#55FF55"])});
+    assert.equal(menu.settings.color, "#5555FF");
+    menu.activate("color");
+    assert.equal(menu.settings.color, "#FFFF55");
+    menu.activate("difficulty");
+    assert.equal(menu.settings.difficulty, "Normal");
+    assert.equal(menu.activate("start"), undefined);
+});
+
+test("achievement list and reset are distinct and reset defaults to cancel", () => {
+    const menu = new Menu(new Set([0]));
+    menu.activate(menu.hit(74,16));
+    assert.equal(menu.page, "awards");
+    menu.activate("back");
+    menu.activate(menu.hit(396,16));
+    assert.equal(menu.page, "reset");
+    assert.equal(menu.activate(menu.focus), undefined);
+    assert.equal(menu.page, "main");
+    menu.activate("reset");
+    assert.equal(menu.activate(menu.hit(280,180)), "clear");
+});
+
+import { Profiles } from "../js/profiles.js";
+import { Tutorial } from "../js/tutorial.js";
+
+test("profiles isolate awards and warning decisions, including legacy anonymous awards", () => {
+    const data = new Map([["asteroidShooter.achievements.v1","[2]"]]);
+    const storage = { getItem:k => data.get(k) ?? null, setItem:(k,v) => data.set(k,v) };
+    const profiles = new Profiles(storage);
+    assert.deepEqual([...profiles.current.awards],[2]);
+    profiles.select("abcdefghijklmnop");
+    assert.equal(profiles.name,"abcdefghijkl");
+    assert.equal(profiles.current.awards.size,0);
+    profiles.current.awards.add(4);
+    profiles.current.seen = true;
+    profiles.save();
+    const restored = new Profiles(storage);
+    assert.ok(restored.current.seen);
+    assert.deepEqual([...restored.current.awards],[4]);
+    restored.select("  ");
+    assert.equal(restored.name,"?ANONYM?");
+    assert.equal(restored.current.seen,false);
+    assert.deepEqual([...restored.current.awards],[2]);
+    restored.current.awards.clear();
+    restored.save();
+    assert.equal(new Profiles(storage).current.awards.size,0);
+});
+
+test("first launch offers practice or skip and remembers a returning pilot", () => {
+    const m = new Menu(new Set());
+    assert.equal(m.activate("start"), undefined);
+    assert.equal(m.page,"warning");
+    assert.equal(m.activate("skip"), "start");
+    m.activate("start");
+    assert.equal(m.activate(m.focus),"tutorial");
+    m.seen = true;
+    assert.equal(m.activate("start"),"start");
+    assert.equal(m.activate(m.hit(230,300)),"tutorial");
+});
+
+for (const grayFirst of [true,false]) {
+    test("interactive training from steering to death, gray first = " + grayFirst, () => {
+        let key = "";
+        const g = new Tutorial(null, {}, { isKeyDown:k=>k===key, wasPressed:k=>k===key });
+        const tick = (k="",dt=.1) => { key = k; return g.update(dt); };
+        const wait = n => { for(let i=0;i<n;i++) tick(); };
+        assert.deepEqual(g.asteroids.map(a=>a.health),[1,1,3]);
+        tick("Space");
+        assert.equal(g.panel.lastShot,-Infinity);
+        if (grayFirst) for (let i=0;i<5;i++) tick("ArrowUp");
+        else for (const k of ["KeyA","KeyD","KeyW","KeyS"]) tick(k);
+        assert.equal(g.stage,"aim");
+        tick("Space");
+        assert.equal(g.panel.lastShot,-Infinity);
+        const [a,b,c] = g.asteroids;
+        for (const rock of grayFirst ? [c,a,b] : [a,b,c]) {
+            if (g.stage === "shot" || g.stage === "limited") wait(30);
+            Object.assign(rock, {x:250,y:0,z:0});
+            tick();
+            const health = rock.health;
+            if (health === 3) {
+                assert.equal(g.instructions()[0],"GRAY ROCKS CAN TAKE 3 HITS");
+                assert.match(g.instructions()[1],/3 HP LEFT/);
+            }
+            for (let i=0;i<health;i++) tick("Space");
+            assert.ok(rock.health <= 0);
+            if (g.asteroidsDestoryed === 1) {
+                assert.equal(g.stage,"shot");
+                assert.equal(g.ammo,Infinity);
+            }
+            if (g.asteroidsDestoryed === 2) {
+                assert.equal(g.stage,"limited");
+                assert.equal(g.ammo,3);
+            }
+        }
+        assert.equal(g.stage,"hot");
+        assert.equal(g.ammo,0);
+        wait(30);
+        assert.equal(g.stage,"reload");
+        wait(30);
+        assert.equal(g.ammo,2);
+        assert.equal(g.stage,"drop");
+        assert.equal(g.speed,0);
+        wait(30);
+        assert.equal(g.stage,"speedup");
+        assert.deepEqual(g.instructions(),["SPEEDUP"]);
+        assert.ok(g.asteroids.length);
+        wait(5);
+        assert.deepEqual(g.instructions(),[]);
+        wait(11);
+        assert.ok(g.speed > 60 && g.speed < 100);
+        assert.ok(g.asteroids.every(a=>a.health===1));
+        wait(16);
+        assert.equal(g.speed,150);
+        for (const [hp,left] of [[1,4],[2,2],[3,0]]) {
+            if (hp > 1) {
+                const hull = g.health;
+                g.asteroids = [new Asteroid(31,0,0,1)];
+                tick();
+                assert.equal(g.health,hull);
+                assert.match(g.instructions()[1],/IGNORED/);
+            }
+            g.asteroids = [new Asteroid(31,0,0,hp)];
+            tick();
+            assert.equal(g.health,left);
+            if (left) wait(52);
+        }
+        assert.equal(g.alive,false);
+        assert.equal(tick("Space"),undefined);
+        wait(11);
+        tick("KeyR");
+        assert.equal(g.alive,false);
+        assert.equal(tick("Space"),"menu");
+    });
+}
+
+test("practice cannot unlock achievements or light achievement LEDs", () => {
+    const g = new Tutorial(null, {}, { isKeyDown:()=>false, wasPressed:()=>false });
+    g.elapsedTime = 500;
+    g.score = 100000;
+    g.onUnlock = () => assert.fail("practice must not save");
+    g.update(.1);
+    assert.equal(g.achievements.size,0);
+    assert.equal(g.panel.run.size,0);
+    assert.ok(!lights(g)[2].some(Boolean));
+    assert.equal(lights(g)[1][0],false);
+});
+
+test("the second target is elevated and the third enters from the upper right", () => {
+    let key = "";
+    const g = new Tutorial(null, {}, { isKeyDown:k=>k===key, wasPressed:()=>false });
+    const [a,b,c] = g.asteroids;
+    const visible = () => g.asteroids.filter(rock => g.isVisible(rock));
+    assert.deepEqual(visible(),[a]);
+    for (const [rock,next] of [[a,b],[b,c],[c,null]]) {
+        for (let i=0; i<65 && g.target() !== rock; i++) {
+            key = Math.abs(rock.y) > Math.abs(rock.z)
+                ? (rock.y < 0 ? "ArrowLeft" : "ArrowRight") : "ArrowUp";
+            g.update(.1);
+        }
+        assert.equal(g.target(),rock);
+        if (next) {
+            assert.ok(visible().includes(next));
+            assert.ok(next === b ? next.y < 0 : next.y > 0);
+            const screenY = Config.HEIGHT/2 - Config.FOCAL_LENGTH * next.z / next.x;
+            assert.ok(screenY < (next === b ? 125 : 90));
+        }
+        if (rock === a) assert.ok(!visible().includes(c));
+    }
+    key = "ArrowRight";
+    for (let i=0;i<60;i++) g.update(.1);
+    assert.equal(g.asteroids.length,3);
+    assert.equal(g.health,5);
+});
+
+test("tutorial collision hints stay short and both death lines have black backing", () => {
+    const g = new Tutorial(null,{}, {});
+    g.phase("brown");
+    assert.deepEqual(g.instructions(),["FLY INTO A BROWN ROCK"]);
+    g.hits = 1;
+    g.phase("gray");
+    assert.deepEqual(g.instructions(),["FLY INTO A GRAY ROCK"]);
+    const calls = [];
+    g.drawDeathMessage({rect:(...args)=>calls.push(args.at(-1)),text:s=>calls.push(s)});
+    assert.deepEqual(calls,["#000000","AT 0 HP, THE GAME IS OVER","#000000","Press SPACE to go to menu"]);
 });
