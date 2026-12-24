@@ -38,6 +38,7 @@ export class Game {
      * Generates the starting asteroid field
      */
     restart() {
+        if (this.guest) this.achievements.clear();
         this.deathTime = 0;
         this.impacts = [];
         this.stars = createStars();
@@ -328,6 +329,13 @@ export class Game {
             ? masks.rockVisible(asteroid.texture, asteroid.health, position.x, position.y, radius)
             : inWindshield(position.x, position.y, radius);
     }
+
+    // Predict on the current heading, regardless of the warning lamp's blink phase.
+    impactImminent(rock) {
+        return this.alive && rock.health > 0 && rock.x > Config.COLISION_DEPTH &&
+            rock.x <= Config.COLISION_DEPTH + this.speed * Config.IMPACT_WARNING &&
+            this.isVisible({ ...rock, x: Config.COLISION_DEPTH });
+    }
     /**
      * Method for rewarding the player score for destroing asteroids.
      * @param {Asteroid} asteroid - object <class> with initialHealth for rewarding score.
@@ -379,6 +387,7 @@ export class Game {
         const target = this.target();
         if (target !== null) {
             this.laserDistance = target.x;
+            if (target.health === 1 && this.impactImminent(target)) this.panel.intercepted = true;
             target.health--;
             this.sounds?.play(target.health === 0 ? "asteroid_kill" : "asteroid_hit");
             if (target.health === 0) this.rewardAsteroid(target);

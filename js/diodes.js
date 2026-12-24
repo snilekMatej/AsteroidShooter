@@ -4,12 +4,12 @@ export const awards = [
     "Score 5,000", "Score 20,000", "Score 100,000", "Destroy 10 asteroids",
     "Destroy 50 asteroids", "Survive 2 minutes", "Survive 5 minutes",
     "Survive 7 minutes on Hard", "60 seconds without firing",
-    "5 minutes without a hit", "5 minutes at one hull", "Find 10 sky landmarks",
+    "5 minutes without a hit", "Destroy a rock before impact", "Find 10 sky landmarks",
     "All twelve in one run"
 ];
 
 // Update this fingerprint when shipping a new stock config.js.
-const stockConfig = "ff77625c554bb05f1b44fe26d3d841ecfea4da69d64a20e15d52351d1def710b";
+const stockConfig = "39d801f1255e2c028471c660166af1d5a7a119aaaf1cbd55a09510f430cc9eef";
 export async function configChanged(bytes, subtle = globalThis.crypto.subtle) {
     const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
     return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") !== stockConfig;
@@ -20,7 +20,7 @@ export function instruments(game, restarted) {
     return {
         restarted,
         run: new Set(), found: new Set(), lastShot: -Infinity, hit: 0,
-        oneSince: game.health === 1 ? 0 : null, hot: false, kill: -Infinity,
+        intercepted: false, hot: false, kill: -Infinity,
         speed: -Infinity, bonus: -Infinity, award: -Infinity, discovery: -Infinity,
         star: -Infinity, lock: null, auto: null, rockScore: 0, best: false
     };
@@ -51,13 +51,11 @@ function observe(game, d, t) {
 export function updateInstruments(game) {
     const d = game.panel, t = game.elapsedTime;
     observe(game, d, t);
-    if (game.health !== 1) d.oneSince = null;
-    else if (d.oneSince === null) d.oneSince = t;
     const earned = [game.score >= 5000, game.score >= 20000, game.score >= 100000,
         game.asteroidsDestoryed >= 10, game.asteroidsDestoryed >= 50,
         t >= 120, t >= 300, t >= 420 && game.settings.difficulty === "Hard",
         t - Math.max(0, d.lastShot) >= 60, t - d.hit >= 300,
-        d.oneSince !== null && t - d.oneSince >= 300, d.found.size >= 10];
+        d.intercepted, d.found.size >= 10];
     earned.forEach((yes, i) => { if (yes) d.run.add(i); });
     if (d.run.size === 12) d.run.add(12);
     for (const i of d.run) {
@@ -72,9 +70,7 @@ export function lights(game) {
     const d = game.panel, t = game.elapsedTime + game.deathTime;
     const { ammo, health, settings, alive } = game;
     const target = game.target();
-    const imminent = alive && game.asteroids.some(a => a.health > 0 &&
-        a.x <= Config.COLISION_DEPTH + game.speed * Config.IMPACT_WARNING &&
-        game.isVisible({ ...a, x: Config.COLISION_DEPTH }));
+    const imminent = game.asteroids.some(a => game.impactImminent(a));
     const ratio = health / settings.health;
     const warning = health === 0 || (health === 1 ? blink(t, .1)
         : ratio < .25 ? blink(t, .3) : ratio < .5 && blink(t, 1, .1));

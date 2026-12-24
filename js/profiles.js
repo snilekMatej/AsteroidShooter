@@ -24,9 +24,10 @@ export class Profiles {
                 highestKills: 0, highestSpeed: 0, longestCool: 0, gamesPlayed: 0 };
             try {
                 const data = JSON.parse(this.read(this.key));
-                const ids = data?.awards ?? (this.name === anonymous
-                    ? JSON.parse(this.read(prefix+"achievements.v1")) : []);
+                const ids = this.name === anonymous ? [] : data?.awards;
                 for (const id of ids || []) {
+                    // Legacy slot B rewarded five minutes at one hull.
+                    if (id === 10 && !data.interceptionAward) continue;
                     if (Number.isInteger(id) && awards[id]) profile.awards.add(id);
                 }
                 profile.seen = data?.seen === true;
@@ -60,7 +61,8 @@ export class Profiles {
     save() {
         try {
             this.storage.setItem(this.key, JSON.stringify({
-                ...this.current, awards: [...this.current.awards]
+                ...this.current, interceptionAward: true,
+                awards: this.name === anonymous ? [] : [...this.current.awards]
             }));
             this.storage.setItem(prefix+"active",this.name);
         } catch { this.unavailable = true; }

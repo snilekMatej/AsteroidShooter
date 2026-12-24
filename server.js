@@ -3,12 +3,17 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { rankings, maxPlayers } from "./js/leaderboard.js";
+import { anonymous } from "./js/profiles.js";
 
 const types = { html:"text/html", css:"text/css", js:"text/javascript",
     png:"image/png", wav:"audio/wav", rsm:"application/octet-stream" };
 
 export function gameServer(file = "scores.json") {
     const scores = new Map(existsSync(file) ? JSON.parse(readFileSync(file,"utf8")) : []);
+    if (scores.delete(anonymous)) {
+        writeFileSync(file+".tmp",JSON.stringify([...scores]));
+        renameSync(file+".tmp",file);
+    }
     return createServer(async (req,res) => {
         function reply(status,body="",type="text/plain") {
             res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
@@ -18,14 +23,15 @@ export function gameServer(file = "scores.json") {
             const url = new URL(req.url,"http://localhost");
             if (url.pathname !== "/api/scores") {
                 const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-                if (req.method !== "GET" || !/^(index\.html|style\.css|js\/[\w-]+\.js|assets\/[\w-]+\/[\w-]+\.(png|rsm|wav))$/.test(path))
+                if (req.method !== "GET" || !/^(index\.html|style\.css|js\/[\w-]+\.js|assets\/ASTEROID_SHOOTER\.png|assets\/[\w-]+\/[\w-]+\.(png|rsm|wav))$/.test(path))
                     return reply(404);
                 const data = await readFile(new URL("./"+path,import.meta.url));
                 return reply(200,data,types[path.split(".").pop()]);
             }
             const name = url.searchParams.get("name");
-            if (!name || !/^[ -~]{1,12}$/.test(name) || name.trim() !== name) return reply(400);
+            if (name !== null && (!/^[ -~]{1,12}$/.test(name) || name.trim() !== name)) return reply(400);
             if (req.method === "POST") {
+                if (!name || name === anonymous) return reply(400);
                 if (req.headers["content-type"] !== "application/json" || req.headers["sec-fetch-site"] === "cross-site")
                     return reply(403);
                 let body = "";

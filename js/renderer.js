@@ -47,6 +47,8 @@ export class Renderer {
         this.digits.src = new URL("../assets/fonts/digits_atlas.png", import.meta.url).href;
         this.tints = new Map();
         this.starAtlas = new Image();
+        this.logo = new Image();
+        this.logo.src = new URL("../assets/ASTEROID_SHOOTER.png", import.meta.url).href;
         this.starAtlas.src = new URL("../assets/sprites/star_atlas.png", import.meta.url).href;
         this.asteroidAtlas = new Image();
         this.asteroidAtlas.src = new URL("../assets/sprites/asteroids_atlas.png", import.meta.url).href;

@@ -645,8 +645,43 @@ test("landmarks require continuous aim and cannot be counted twice", () => {
     }
 });
 
+test("only destroying the specific imminent threat earns B, even between flashes", () => {
+    const g = setup({ ammo: Infinity });
+    g.elapsedTime = 301.08;
+    g.health = 1;
+    const edge = Config.COLISION_DEPTH + g.speed * Config.IMPACT_WARNING;
+    g.asteroids = [new Asteroid(edge+1,0,0,1),new Asteroid(100,25,0,1)];
+    assert.ok(g.impactImminent(g.asteroids[1]));
+    g.shoot();
+    updateInstruments(g);
+    assert.ok(!g.panel.run.has(10));
+    g.asteroids = [new Asteroid(edge,0,0,2)];
+    g.shoot();
+    updateInstruments(g);
+    assert.ok(!g.panel.run.has(10));
+    g.elapsedTime = .08;
+    assert.equal(lights(g)[0][11],false);
+    g.shoot();
+    updateInstruments(g);
+    assert.ok(g.panel.run.has(10));
+    g.restart();
+    assert.equal(g.panel.intercepted,false);
+});
+
+test("legacy one-hull saves do not unlock the interception achievement", () => {
+    const map = new Map([["asteroidShooter.player.v1.Ace", '{"awards":[0,10,11]}']]);
+    const storage = { getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v) };
+    const profiles = new Profiles(storage);
+    profiles.select("Ace");
+    assert.deepEqual([...profiles.current.awards],[0,11]);
+    profiles.current.awards.add(10);
+    profiles.save();
+    assert.ok(new Profiles(storage).current.awards.has(10));
+});
+
 test("all twelve must be earned together even with previously saved awards", () => {
     const g = setup({ difficulty: "Hard", health: 1 });
+    g.panel.intercepted = true;
     g.score = 100000;
     g.asteroidsDestoryed = 50;
     g.elapsedTime = 421;
@@ -658,6 +693,7 @@ test("all twelve must be earned together even with previously saved awards", () 
     updateInstruments(g);
     assert.equal(g.achievements.size, 12);
     assert.equal(g.panel.run.size, 1);
+    g.panel.intercepted = true;
     g.score = 100000;
     g.asteroidsDestoryed = 50;
     g.elapsedTime = 421;
@@ -723,11 +759,12 @@ test("achievement list and reset are distinct and reset defaults to cancel", () 
 import { Profiles } from "../js/profiles.js";
 import { Tutorial } from "../js/tutorial.js";
 
-test("profiles isolate awards and warning decisions, including legacy anonymous awards", () => {
+test("guest profiles ignore legacy awards and never persist new ones", () => {
     const data = new Map([["asteroidShooter.achievements.v1","[2]"]]);
     const storage = { getItem:k => data.get(k) ?? null, setItem:(k,v) => data.set(k,v) };
     const profiles = new Profiles(storage);
-    assert.deepEqual([...profiles.current.awards],[2]);
+    assert.equal(profiles.current.awards.size,0);
+    data.set("asteroidShooter.player.v1.?ANONYM?", JSON.stringify({awards:[1,3]}));
     profiles.select("abcdefghijklmnop");
     assert.equal(profiles.name,"abcdefghijkl");
     assert.equal(profiles.current.awards.size,0);
@@ -740,9 +777,10 @@ test("profiles isolate awards and warning decisions, including legacy anonymous 
     restored.select("  ");
     assert.equal(restored.name,"?ANONYM?");
     assert.equal(restored.current.seen,false);
-    assert.deepEqual([...restored.current.awards],[2]);
-    restored.current.awards.clear();
+    assert.equal(restored.current.awards.size,0);
+    restored.current.awards.add(5);
     restored.save();
+    assert.deepEqual(JSON.parse(data.get(restored.key)).awards,[]);
     assert.equal(new Profiles(storage).current.awards.size,0);
 });
 

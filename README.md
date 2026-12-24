@@ -30,7 +30,7 @@ localStorage.removeItem(key);
 
 Change the name and the lookup reads a different record. A missing key returns `null`. In [profiles.js](js/profiles.js), `select()` opens that record or creates an empty profile. It converts the award array to a Set so each achievement appears once. `save()` converts it back to an array before writing JSON and remembers the active name separately. In [main.js](js/main.js), `syncProfile()` points the menu at the selected player's awards and records.
 
-These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. The old unnamed achievements belong to `?ANONYM?`.
+These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. Guest achievements light up for the current flight only. Enter a name before playing to save achievements or compete on a leaderboard. Guest flight stats stay local.
 
 ### Records and leaderboard
 
@@ -38,7 +38,7 @@ These are local profiles. Anyone using the same browser and site can select a na
 
 Run `npm start` with Node.js and open [the local game](http://127.0.0.1:8080/). The server accepts `HOST` and `PORT` environment variables. Players connecting to the same server share a leaderboard. For an internet-wide board, host one instance with persistent writable storage for `scores.json`. Static hosting alone displays **Local Top 100**.
 
-The shared board receives the pilot name and personal best on death or when leaving the page during a flight. It stores one best per case-sensitive name for up to 1,000 names. Identical names share a slot, including `?ANONYM?`. Once full, existing pilots can still improve their records. Browse the top 100 in pages of ten. Outside the top 100, the gaps are points needed to match first and 100th place. Resetting a local score leaves historical shared scores intact.
+The shared board receives the pilot name and personal best on death or when leaving the page during a flight. It stores one best per case-sensitive name for up to 1,000 names. Identical names share a slot. The reserved guest name `?ANONYM?` never appears on either board and sends no score or name to the server. Once full, existing pilots can still improve their records. Browse the top 100 in pages of ten. Outside the top 100, the gaps are points needed to match first and 100th place. Resetting a local score leaves historical shared scores intact.
 
 This prototype trusts client scores, accepts every difficulty and permits unlimited hull and ammo. Use it with trusted players. Public competitive play needs verified identities and server-side scoring.
 
@@ -190,7 +190,7 @@ Red means earned in a previous run. Yellow means earned in this run. Locked achi
 | 8 | Survive 7 minutes on Hard |
 | 9 | Go 60 continuous seconds without firing |
 | A | Go 5 continuous minutes without an impact, even on unlimited hull |
-| B | Stay at exactly one hull for 5 continuous minutes. Starting at one counts |
+| B | Destroy an asteroid that would hit you within 0.6 seconds on your current heading. The lower-left C warning must be blinking for that asteroid. Both halves of the blink count. |
 | C | Find any 10 distinct sky landmarks in one run |
 | D | Earn all 12 preceding lights in one run, including any previously saved achievements |
 

@@ -2,6 +2,7 @@ import { Config, menuSettings } from "./config.js";
 import { Preferences, actions, optionRows, drawOption, keyName } from "./preferences.js";
 import { awards } from "./diodes.js";
 import { pageSize } from "./leaderboard.js";
+import { anonymous } from "./profiles.js";
 
 const fields = ["color", "difficulty", "health", "ammo"];
 const labels = ["COLOR", "DIFF", "HP", "AMMO"];
@@ -214,7 +215,8 @@ export class Menu {
                 r.text(row,230,82+i*16,name === this.name ? yellow : white);
             });
             if (!data.rows.length) r.text("NO SCORES YET",230,146,grey);
-            const status = data.rank ? "#" + data.rank + "   FIRST +" + data.toFirst +
+            const status = this.name === anonymous ? "GUEST MODE - ENTER A NAME TO RANK" :
+                data.rank ? "#" + data.rank + "   FIRST +" + data.toFirst +
                 (data.rank > 100 ? "   TOP 100 +" + data.toTop : "") :
                 data.count >= 1000 ? "BOARD FULL" : "PLAY TO RANK";
             r.text(status,230,248,cyan);
@@ -259,9 +261,10 @@ export class Menu {
                 focus === "reset" ? "RESET ACHIEVEMENTS" : this.message || "ACHIEVEMENTS  " + this.saved.size + "/13";
             r.rect(230-hint.length*4-4,28,hint.length*8+8,15,black);
             r.text(hint,230,35,focus === "reset" ? red : grey);
-            r.text("ASTEROID SHOOTER",233,74,teal,3);
-            r.text("ASTEROID SHOOTER",230,71,white,3);
-            r.rect(104,91,252,1,teal);
+            if (r.logo) {
+                const { naturalWidth: w, naturalHeight: h } = r.logo;
+                r.image(r.logo, Math.floor((Config.WIDTH-w)/2), 49, w, h);
+            } else r.text("ASTEROID SHOOTER",230,71,white,3);
             const p = this.prefs;
             const steer = ["KeyW","KeyA","KeyS","KeyD"].map(k => keyName(p,k)).join(" ");
             const summary = steer.length <= 14 ? steer + " / ARROWS" : "ARROWS / CUSTOM KEYS";

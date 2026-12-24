@@ -9,6 +9,30 @@ import { Game } from "../js/game.js";
 import { Profiles } from "../js/profiles.js";
 import { Menu } from "../js/menu.js";
 import { gameServer } from "../server.js";
+import { Leaderboard } from "../js/leaderboard.js";
+
+test("guest awards expire on restart and guest scores never leave the browser", async () => {
+    const game = new Game(null,{}, {});
+    game.guest = true;
+    game.achievements.add(3);
+    game.restart();
+    assert.equal(game.achievements.size,0);
+    const name = "?ANONYM?";
+    const guest = { gamesPlayed:5, best:99999 };
+    const board = new Leaderboard({length:1,key:()=>"asteroidShooter.player.v1."+name,
+        getItem:()=>JSON.stringify(guest)});
+    const original = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url,options) => { calls.push([url.search,options.method]); return {ok:false}; };
+    try {
+        await board.refresh(name,guest,true);
+        assert.equal(calls.length,0);
+        await board.refresh(name,guest);
+        assert.deepEqual(calls,[["",undefined]]);
+        assert.equal(board.local.size,0);
+        assert.equal(board.data.rank,0);
+    } finally { globalThis.fetch = original; }
+});
 
 test("DOS crosshair and speed-scaled spawn clock with one extra rock per hard frame", () => {
     const g = new Game({line(...args){assert.equal(args[4],"#55FF55");}}, {}, {});
@@ -60,7 +84,7 @@ test("profile snapshots retain personal maxima and resetting only clears score",
 test("shared board persists, caps pilots at 1000 and returns top 100 with personal gaps", async () => {
     const dir = mkdtempSync(join(tmpdir(),"shooter-"));
     const file = join(dir,"scores.json");
-    writeFileSync(file,JSON.stringify(Array.from({length:999},(_,i)=>["Pilot"+i,1000-i])));
+    writeFileSync(file,JSON.stringify([["?ANONYM?",99999],...Array.from({length:999},(_,i)=>["Pilot"+i,1000-i])]));
     let server;
     async function start() {
         server = gameServer(file).listen(0,"127.0.0.1");
@@ -69,7 +93,7 @@ test("shared board persists, caps pilots at 1000 and returns top 100 with person
     function api(name,score) {
         return new Promise((resolve,reject) => {
             const req = request({hostname:"127.0.0.1",port:server.address().port,
-                path:"/api/scores?name="+name,method:score===undefined?"GET":"POST",
+                path:"/api/scores"+(name ? "?name="+encodeURIComponent(name) : ""),method:score===undefined?"GET":"POST",
                 headers:{"Content-Type":"application/json"}}, res=>{
                 let body="";
                 res.on("data",b=>body+=b);
@@ -81,6 +105,12 @@ test("shared board persists, caps pilots at 1000 and returns top 100 with person
     }
     try {
         await start();
+        assert.equal(await api("?ANONYM?",999999),400);
+        assert.equal(await api(null,999999),400);
+        const view = await api(null);
+        assert.equal(view.rank,0);
+        assert.equal(view.count,999);
+        assert.deepEqual(view.rows[0],["Pilot0",1000]);
         const data = await api("Ace",1);
         assert.equal(data.rank,1000);
         assert.equal(data.rows.length,100);

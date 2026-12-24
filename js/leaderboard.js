@@ -1,8 +1,11 @@
+import { anonymous } from "./profiles.js";
+
 export const maxPlayers = 1000;
 export const pageSize = 10;
 
 export function rankings(scores, name) {
-    const rows = [...scores].sort(([a,x],[b,y]) => y-x || a.localeCompare(b));
+    const rows = [...scores].filter(([player]) => player !== anonymous)
+        .sort(([a,x],[b,y]) => y-x || a.localeCompare(b));
     const rank = rows.findIndex(([player]) => player === name) + 1;
     return {
         rows: rows.slice(0,100), rank, count: rows.length,
@@ -24,7 +27,7 @@ export class Leaderboard {
             for (let i=0; i<storage.length; i++) {
                 const key = storage.key(i);
                 const prefix = "asteroidShooter.player.v1.";
-                if (!key.startsWith(prefix)) continue;
+                if (!key.startsWith(prefix) || key === prefix + anonymous) continue;
                 const p = JSON.parse(storage.getItem(key));
                 if (p?.gamesPlayed || p?.best) this.local.set(key.slice(prefix.length), p.best || 0);
             }
@@ -32,14 +35,16 @@ export class Leaderboard {
     }
 
     async refresh(name, profile, submit = false) {
+        const guest = name === anonymous;
+        if (guest && submit) return;
         const version = ++this.version;
-        if (profile.gamesPlayed || profile.best) this.local.set(name, profile.best);
+        if (!guest && (profile.gamesPlayed || profile.best)) this.local.set(name, profile.best);
         this.data = rankings(this.local,name);
         this.connected = false;
         this.page = 0;
         try {
             const url = new URL("../api/scores",import.meta.url);
-            url.searchParams.set("name",name);
+            if (!guest) url.searchParams.set("name",name);
             const write = submit && (profile.best || profile.gamesPlayed);
             const response = await fetch(url,write ? {
                 method:"POST", headers:{"Content-Type":"application/json"},

@@ -1,4 +1,4 @@
-import { Profiles } from "./profiles.js";
+import { Profiles, anonymous } from "./profiles.js";
 import { Leaderboard } from "./leaderboard.js";
 import { Tutorial } from "./tutorial.js";
 import { configChanged } from "./diodes.js";
@@ -98,8 +98,11 @@ async function activate(id, direction) {
         configCheck.then(changed => { run.configChanged = changed; });
         if (!practice) {
             game.highScore = profiles.current.best;
-            game.achievements = profiles.current.awards;
-            game.onUnlock = save;
+            game.guest = profiles.name === anonymous;
+            if (!game.guest) {
+                game.achievements = profiles.current.awards;
+                game.onUnlock = save;
+            }
         }
         input.update();
     } catch (error) {
@@ -213,7 +216,8 @@ function frame(now) {
     requestAnimationFrame(frame);
 }
 
-Promise.all([renderer.font.decode(), renderer.starAtlas.decode()]).then(() => {
+Promise.all([renderer.font.decode(), renderer.starAtlas.decode(),
+    renderer.logo.decode().catch(() => { renderer.logo = null; })]).then(() => {
     loading = false;
     requestAnimationFrame(frame);
 }).catch(error => {
