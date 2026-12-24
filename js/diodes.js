@@ -1,4 +1,5 @@
 import { Config } from "./config.js";
+import { landmarkByStar } from "./landmarks.js";
 
 export const awards = [
     "Score 5,000", "Score 20,000", "Score 100,000", "Destroy 10 asteroids",
@@ -32,18 +33,29 @@ function observe(game, d, t) {
     for (const star of game.stars) {
         if (star.x <= 0) continue;
         const distance = (star.y ** 2 + star.z ** 2) / star.x ** 2;
+        if (distance > limit ** 2) continue;
+        d.star = t;
+        if (!landmarkByStar.has(star.id)) continue;
+        // A nearby star cannot steal an uninterrupted hold.
+        if (star.id === d.lock) {
+            id = star.id;
+            break;
+        }
         if (distance <= closest) {
             closest = distance;
             id = star.id;
         }
     }
-    if (id !== null) d.star = t;
     if (id !== d.lock) {
         d.lock = id;
         d.since = t;
+        d.observed = false;
     }
-    if (Config.SKY_TARGETS.includes(id) && !d.found.has(id) && t - d.since >= Config.STAR_HOLD) {
-        d.found.add(id);
+    if (id !== null && !d.observed && t - d.since + 1e-9 >= Config.STAR_HOLD) {
+        const group = landmarkByStar.get(id);
+        d.observed = true;
+        d.repeat = d.found.has(group.id);
+        d.found.add(group.id);
         d.discovery = t;
     }
 }
@@ -98,7 +110,9 @@ export function drawDiodes(r, game) {
     current.forEach((panel, bank) => panel.forEach((on, i) => {
         if (bank === 2) {
             if (on || game.achievements.has(i)) {
-                r.rect(180 + 8*i, 6, 4, 4, on ? "#FFFF55" : "#FF5555");
+                const repeat = i === 11 && game.panel.repeat &&
+                    game.elapsedTime + game.deathTime - game.panel.discovery < .7;
+                r.rect(180 + 8*i, 6, 4, 4, on && !repeat ? "#FFFF55" : "#FF5555");
             }
             return;
         }

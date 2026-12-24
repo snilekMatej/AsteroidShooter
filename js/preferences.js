@@ -1,7 +1,7 @@
 const storageKey = "asteroid-shooter.controls.v1";
 export const actions = {
     KeyW: "UP", KeyA: "LEFT", KeyS: "DOWN", KeyD: "RIGHT",
-    Space: "FIRE / MENU", KeyR: "RESTART"
+    Space: "FIRE / MENU", KeyR: "RESTART", KeyP: "PAUSE"
 };
 const defaults = Object.fromEntries(Object.keys(actions).map(code => [code, code]));
 const allowed = /^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight|Enter|Numpad[0-9])$/;
@@ -20,7 +20,7 @@ export class Preferences {
     notice = "";
     capture = null;
 
-    constructor(storage) {
+    constructor(storage, player = "") {
         this.storage = storage;
         try {
             const saved = JSON.parse(storage?.getItem(storageKey) ?? "{}");
@@ -28,18 +28,56 @@ export class Preferences {
                 if (Number.isInteger(saved[id]) && saved[id] >= 0 && saved[id] <= 100) this[id] = saved[id];
             }
             this.muted = saved.muted === true;
-            const keys = Object.keys(actions).map(id => saved.bindings?.[id]);
-            if (keys.every(k => allowed.test(k)) && new Set(keys).size === keys.length) {
-                for (const id of Object.keys(actions)) this.bindings[id] = saved.bindings[id];
-            }
+            this.legacy = saved.bindings;
         } catch { /* Invalid or blocked storage: use defaults. */ }
+        this.layouts = new Map();
+        this.selectPlayer(player);
+    }
+
+    selectPlayer(player) {
+        this.player = player;
+        this.capture = null;
+        this.notice = "";
+        if (!this.layouts.has(player)) {
+            let layout = this.legacy;
+            if (player) {
+                try {
+                    layout = JSON.parse(this.storage?.getItem(storageKey+"."+player) ?? "null") ?? layout;
+                } catch { /* Use the original browser layout. */ }
+            }
+            // Older pilots may already use P. Keep their keys and use a free default.
+            if (layout && !layout.KeyP) {
+                const used = Object.values(layout);
+                layout = { ...layout, KeyP: used.includes("KeyP")
+                    ? Object.keys(actions).find(code => !used.includes(code)) : "KeyP" };
+            }
+            const keys = Object.keys(actions).map(id => layout?.[id]);
+            const valid = keys.every(k => typeof k === "string" && allowed.test(k)) && new Set(keys).size === keys.length;
+            this.layouts.set(player, valid ? layout : defaults);
+        }
+        // Input holds a reference to this object across profile switches.
+        for (const id of Object.keys(actions)) this.bindings[id] = this.layouts.get(player)[id];
     }
 
     save() {
-        const { music, sound, muted, bindings } = this;
+        const { music, sound, muted, player } = this;
+        const layout = { ...this.bindings };
+        this.layouts.set(player, layout);
         try {
-            this.storage?.setItem(storageKey, JSON.stringify({ music, sound, muted, bindings }));
+            if (player) this.storage?.setItem(storageKey+"."+player, JSON.stringify(layout));
+            else this.legacy = layout;
+            this.storage?.setItem(storageKey, JSON.stringify({ music, sound, muted, bindings: this.legacy }));
         } catch { this.notice = "SESSION ONLY - STORAGE UNAVAILABLE"; }
+    }
+
+    musicShortcut(event) {
+        return event.code === "KeyM" && !event.ctrlKey && !event.metaKey && !event.altKey &&
+            (event.shiftKey || !Object.values(this.bindings).includes("KeyM"));
+    }
+
+    toggleMusic() {
+        this.muted = !this.muted;
+        this.save();
     }
 
     setVolume(id, percent) {
@@ -80,7 +118,7 @@ export const sliderX = 162, sliderWidth = 160;
 export function optionRows(page) {
     const ids = page === "keyboard" ? [...Object.keys(actions), "defaults", "back"] :
         ["fullscreen", "music", "sound", "mute", "keyboard", "back"];
-    const gap = page === "keyboard" ? 27 : 35;
+    const gap = page === "keyboard" ? 24 : 35;
     return ids.map((id, i) => [id, 64, 51 + gap*i, 332, gap-4]);
 }
 
@@ -98,7 +136,7 @@ export function drawOption(r, prefs, id, cy, ink) {
     } else {
         const text = {
             fullscreen: "FULLSCREEN   " + (globalThis.document?.fullscreenElement ? "ON" : "OFF"),
-            mute: "MUTE MUSIC   " + (prefs.muted ? "ON" : "OFF"),
+            mute: "MUSIC   " + (prefs.muted ? "OFF" : "ON"),
             keyboard: "KEYBOARD CONFIG", defaults: "RESTORE DEFAULT KEYS", back: "BACK"
         };
         r.text(text[id], 230, cy, ink);

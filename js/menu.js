@@ -7,6 +7,11 @@ import { anonymous } from "./profiles.js";
 const fields = ["color", "difficulty", "health", "ammo"];
 const labels = ["COLOR", "DIFF", "HP", "AMMO"];
 const cut = 7;
+const shortcuts = {
+    KeyC: "color", KeyD: "difficulty", KeyH: "health", KeyA: "ammo",
+    KeyL: "board", KeyN: "name", KeyS: "stats", KeyK: "settings",
+    KeyM: "mute", KeyF: "fullscreen", KeyT: "tutorial", KeyP: "start"
+};
 
 function button(r, x, y, w, h, ink) {
     for (let row = 0; row < h; row++) {
@@ -84,16 +89,13 @@ export class Menu {
         if (this.page === "settings" || this.page === "keyboard") return optionRows(this.page);
         if (this.page === "warning") return [["tutorial",82,174,140,30],["skip",238,174,140,30]];
         if (this.page === "name") return [["apply",112,177,112,28],["cancel",236,177,112,28]];
-        if (this.page === "reset") return [["cancel",112,169,112,30], ["confirm",236,169,112,30]];
+        if (this.page === "reset" || this.page === "quit") return [["cancel",112,169,112,30], ["confirm",236,169,112,30]];
         if (this.page === "awards") return [["back",150,279,160,27]];
         return [
-            ...fields.map((field,i) => [field,38,111+i*31,136,24]),
+            ...fields.map((field,i) => [field,38,111+i*31,176,24]),
             ["start",104,249,252,34],
             ["tutorial",162,289,136,24],
-            ["name",246,111,176,31],
-            ["settings",246,150,176,30],
-            ["board",246,186,176,24],
-            ["stats",246,215,176,24],
+            ...["name","settings","board","stats"].map((id,i) => [id,246,111+i*31,176,24]),
             ...awards.map((_,i) => [i,62+i*24,4,24,24]),
             ["reset",383,4,26,24]
         ];
@@ -113,8 +115,30 @@ export class Menu {
         this.focus = ids[(ids.indexOf(this.focus) + step + ids.length) % ids.length];
     }
 
+    shortcut(event) {
+        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || this.prefs.capture) return;
+        const id = shortcuts[event.code];
+        if (this.page === "main" || (this.page === "settings" && (id === "mute" || id === "fullscreen"))) return id;
+    }
+
     activate(id, direction = 1) {
         if (id === undefined) return;
+        if (this.page === "quit") {
+            if (id !== "cancel" && id !== "confirm") return;
+            this.page = "main";
+            this.focus = "start";
+            return id === "confirm" ? "leaveGame" : "stayPaused";
+        }
+        if (id === "quit") {
+            this.page = "quit";
+            this.focus = "cancel";
+            return;
+        }
+        if (id === "mute") {
+            this.prefs.toggleMusic();
+            return;
+        }
+        if (id === "fullscreen") return "fullscreen";
         this.focus = id;
         const p = this.prefs;
         p.notice = "";
@@ -132,7 +156,8 @@ export class Menu {
         if (this.page === "resetBest") {
             this.page = "stats";
             this.focus = "back";
-            return id === "erase" ? "clearBest" : undefined;
+            if (id === "erase") return this.best === 0 ? "clearAll" : "clearBest";
+            return;
         }
         if (id === "settings" || id === "keyboard") {
             this.page = id;
@@ -145,11 +170,7 @@ export class Menu {
                 this.page = this.page === "keyboard" ? "settings" : "main";
             } else if (id === "music" || id === "sound") {
                 p.setVolume(id, p[id]+direction*5);
-            } else if (id === "mute") {
-                p.muted = !p.muted;
-                p.save();
-            } else if (id === "fullscreen") return "fullscreen";
-            else if (id === "defaults") p.resetKeys();
+            } else if (id === "defaults") p.resetKeys();
             else if (id in actions) p.capture = id;
             return;
         }
@@ -182,6 +203,17 @@ export class Menu {
             this.page = "main";
             this.focus = "start";
             if (id === "confirm") return "clear";
+        }
+    }
+
+    drawQuit(r) {
+        r.rect(68,111,324,109,red);
+        r.rect(69,112,322,107,black);
+        r.text("Do you want to return to the menu?",230,139,white);
+        for (const [id,x,y,w,h] of this.controls()) {
+            const ink = this.focus === id ? yellow : id === "confirm" ? red : cyan;
+            button(r,x,y,w,h,ink);
+            r.text(id.toUpperCase(),x+w/2,y+h/2,ink);
         }
     }
 
@@ -228,11 +260,12 @@ export class Menu {
             const time = t => Math.floor(t/60)+"m "+Math.floor(t%60)+"s";
             const records = [["HIGH SCORE",s.best],["LONGEST FLIGHT",time(s.longestSurvival)],
                 ["MOST KILLS",s.highestKills],["TOP SPEED",s.highestSpeed],
-                ["WITHOUT OVERHEATING",time(s.longestCool)],["GAMES PLAYED",s.gamesPlayed]];
-            records.forEach(([label,value],i) => r.text(label.padEnd(22)+String(value).padStart(12),230,102+i*25,white));
+                ["WITHOUT SHOOTING",time(s.longestWithoutShooting)],
+                ["WITHOUT GETTING HIT",time(s.longestWithoutHit)],["GAMES PLAYED",s.gamesPlayed]];
+            records.forEach(([label,value],i) => r.text(label.padEnd(22)+String(value).padStart(12),230,98+i*23,white));
         } else if (this.page === "resetBest") {
             box(50,99,360,122,red);
-            r.text("RESET PERSONAL HIGH SCORE?",230,124,red);
+            r.text(this.best === 0 ? "RESET ALL LOCAL DATA FOR "+this.name+"?" : "RESET PERSONAL HIGH SCORE?",230,124,red);
             r.text("Shared scores stay on the board.",230,146,white);
         } else if (this.page === "warning") {
             box(60,98,340,125,teal);
@@ -294,8 +327,8 @@ export class Menu {
                 r.text(prefix,cx-value.length*4,cy,selected ? yellow : grey);
                 r.text(value,cx+prefix.length*4,cy,i === 0 ? this.settings.color : white);
             } else {
-                const label = { name: "NAME:" + this.name, apply: "SAVE", skip: "IGNORE", start: "START GAME", cancel: "CANCEL", confirm: "RESET", back: "BACK",
-                    board: "LEADERBOARD", stats:"STATS / BEST "+this.best, resetBest:"RESET HIGH SCORE",
+                const label = { name: "NAME:" + this.name, apply: "SAVE", skip: "IGNORE", start: "START", cancel: "CANCEL", confirm: "RESET", back: "BACK",
+                    board: "LEADERBOARD", stats:"STATS / BEST "+this.best, resetBest:this.best === 0 ? "RESET ALL" : "RESET HIGH SCORE",
                     erase:"RESET",prev:"< PREV",next:"NEXT >",tutorial: "TUTORIAL", settings: "SETTINGS" }[id];
                 r.text(label,cx,cy,selected ? yellow : cyan,id === "start" ? 2 : 1);
             }

@@ -31,6 +31,7 @@ export class Tutorial extends Game {
     }
 
     update(dt) {
+        if (this.paused) return;
         if (this.input.wasPressed("Escape")) return "menu";
         this.age += dt;
         if (this.age >= 3 - 1e-9) {

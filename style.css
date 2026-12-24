@@ -1,15 +1,29 @@
 body {
     margin: 0;
+    min-width: max-content;
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    background: #000;
+    background: #555555;
 }
 canvas {
-    max-width: min(100vw, 143.75dvh);
+    /* Renderer sets the fixed windowed width using Config.SCALE. */
     height: auto;
+    background: #000;
     image-rendering: pixelated;
     touch-action: none;
+}
+html:not(:fullscreen) canvas {
+    margin: 8px;
+    box-shadow:
+        0 0 0 2px #000000,
+        0 0 0 5px #AAAAAA,
+        -1px -1px 0 5px #FFFFFF,
+        1px 1px 0 5px #000000,
+        0 0 0 7px #000000;
+}
+html:fullscreen body {
+    background: #000;
 }
 html:fullscreen canvas {
     width: min(100vw, 143.75dvh) !important;

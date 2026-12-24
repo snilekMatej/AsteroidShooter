@@ -4,6 +4,11 @@ const prefix = "asteroidShooter.";
 export const anonymous = "?ANONYM?";
 export const playerName = value => value.trim().slice(0,12).trim() || anonymous;
 
+function freshProfile() {
+    return { awards: new Set(), seen: false, best: 0, longestSurvival: 0,
+        highestKills: 0, highestSpeed: 0, longestWithoutShooting: 0, longestWithoutHit: 0, gamesPlayed: 0 };
+}
+
 export class Profiles {
     constructor(storage) {
         this.storage = storage;
@@ -17,11 +22,12 @@ export class Profiles {
     }
 
     select(value) {
-        this.name = playerName(value);
+        const next = playerName(value);
+        if (this.name === anonymous && next !== anonymous) this.current.awards.clear();
+        this.name = next;
         this.key = prefix + "player.v1." + this.name;
         if (!this.cache.has(this.name)) {
-            const profile = { awards: new Set(), seen: false, best: 0, longestSurvival: 0,
-                highestKills: 0, highestSpeed: 0, longestCool: 0, gamesPlayed: 0 };
+            const profile = freshProfile();
             try {
                 const data = JSON.parse(this.read(this.key));
                 const ids = this.name === anonymous ? [] : data?.awards;
@@ -41,6 +47,12 @@ export class Profiles {
         this.current = this.cache.get(this.name);
     }
 
+    resetAll() {
+        this.current = freshProfile();
+        this.cache.set(this.name, this.current);
+        this.save();
+    }
+
     recordBest(score) {
         const best = Math.floor(score);
         if (!Number.isFinite(best) || best <= this.current.best) return;
@@ -54,7 +66,8 @@ export class Profiles {
         p.longestSurvival = Math.max(p.longestSurvival, game.elapsedTime);
         p.highestKills = Math.max(p.highestKills, game.asteroidsDestoryed);
         p.highestSpeed = Math.max(p.highestSpeed, Math.floor(game.peakSpeed));
-        p.longestCool = Math.max(p.longestCool, game.longestCool);
+        p.longestWithoutShooting = Math.max(p.longestWithoutShooting, game.longestWithoutShooting);
+        p.longestWithoutHit = Math.max(p.longestWithoutHit, game.longestWithoutHit);
         this.save();
     }
 

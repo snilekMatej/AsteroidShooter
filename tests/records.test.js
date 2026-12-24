@@ -11,12 +11,25 @@ import { Menu } from "../js/menu.js";
 import { gameServer } from "../server.js";
 import { Leaderboard } from "../js/leaderboard.js";
 
-test("guest awards expire on restart and guest scores never leave the browser", async () => {
-    const game = new Game(null,{}, {});
-    game.guest = true;
+test("guest awards survive R and menu returns until the pilot changes names", () => {
+    const profiles = new Profiles({getItem:()=>null});
+    const game = new Game(null,{}, {wasPressed:key=>key==="KeyR"});
+    game.achievements = profiles.current.awards;
     game.achievements.add(3);
-    game.restart();
-    assert.equal(game.achievements.size,0);
+    game.alive = false;
+    game.deathTime = 10;
+    game.update(.01);
+    assert.ok(game.alive);
+    assert.ok(game.achievements.has(3));
+    profiles.select(" ");
+    assert.ok(profiles.current.awards.has(3));
+    profiles.select("Pilot");
+    assert.equal(profiles.current.awards.size,0);
+    profiles.select("");
+    assert.equal(profiles.current.awards.size,0);
+});
+
+test("guest scores never leave the browser", async () => {
     const name = "?ANONYM?";
     const guest = { gamesPlayed:5, best:99999 };
     const board = new Leaderboard({length:1,key:()=>"asteroidShooter.player.v1."+name,
@@ -60,7 +73,8 @@ test("profile snapshots retain personal maxima and resetting only clears score",
     game.update(1);
     game.ammo = 1;
     game.update(1);
-    assert.equal(game.longestCool,2);
+    assert.equal(game.longestWithoutShooting,2);
+    assert.equal(game.longestWithoutHit,4);
     game.asteroidsDestoryed = 7;
     profiles.current.gamesPlayed++;
     profiles.recordRun(game);
@@ -71,14 +85,57 @@ test("profile snapshots retain personal maxima and resetting only clears score",
     assert.equal(p.longestSurvival,4);
     assert.equal(p.highestSpeed,300);
     assert.equal(p.highestKills,7);
-    assert.equal(p.longestCool,2);
+    assert.equal(p.longestWithoutShooting,2);
+    assert.equal(p.longestWithoutHit,4);
     assert.equal(p.best,Math.floor(game.score));
     const m = new Menu(p.awards);
+    m.best = p.best;
     m.activate("stats");
     m.activate("resetBest");
     assert.equal(m.activate("cancel"),undefined);
     m.activate("resetBest");
     assert.equal(m.activate("erase"),"clearBest");
+});
+
+test("zero best offers a confirmed reset for the selected pilot only", () => {
+    const map = new Map();
+    const storage = { getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v) };
+    const profiles = new Profiles(storage);
+    profiles.select("Bob");
+    profiles.recordBest(42);
+    profiles.select("Alice");
+    const empty = { ...profiles.current, awards:new Set() };
+    Object.assign(profiles.current,{seen:true,gamesPlayed:4,longestWithoutHit:7,longestWithoutShooting:5});
+    profiles.current.awards.add(2);
+    profiles.save();
+    const menu = new Menu(profiles.current.awards);
+    menu.activate("stats");
+    menu.activate("resetBest");
+    assert.equal(menu.activate("cancel"),undefined);
+    menu.activate("resetBest");
+    assert.equal(menu.activate("erase"),"clearAll");
+    profiles.resetAll();
+    assert.deepEqual(new Profiles(storage).current,empty);
+    profiles.select("Bob");
+    assert.equal(profiles.current.best,42);
+    profiles.select("Alice");
+    assert.deepEqual(profiles.current,empty);
+});
+
+test("shots and impacts restart independent streaks, including on unlimited hull", () => {
+    const game = new Game(null,{health:Infinity,ammo:10},{isKeyDown:()=>false,wasPressed:()=>false});
+    game.asteroids = [];
+    game.spawnTimer = 100;
+    game.update(1);
+    game.shoot();
+    game.asteroids.push({x:1,y:0,z:0,health:1});
+    game.update(2);
+    game.update(4);
+    assert.equal(game.longestWithoutShooting,6);
+    assert.equal(game.longestWithoutHit,4);
+    game.restart();
+    assert.equal(game.longestWithoutShooting,0);
+    assert.equal(game.longestWithoutHit,0);
 });
 
 test("shared board persists, caps pilots at 1000 and returns top 100 with personal gaps", async () => {

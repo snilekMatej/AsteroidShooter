@@ -30,11 +30,13 @@ localStorage.removeItem(key);
 
 Change the name and the lookup reads a different record. A missing key returns `null`. In [profiles.js](js/profiles.js), `select()` opens that record or creates an empty profile. It converts the award array to a Set so each achievement appears once. `save()` converts it back to an array before writing JSON and remembers the active name separately. In [main.js](js/main.js), `syncProfile()` points the menu at the selected player's awards and records.
 
-These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. Guest achievements light up for the current flight only. Enter a name before playing to save achievements or compete on a leaderboard. Guest flight stats stay local.
+These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. Guest achievements survive R restarts and returns to the menu. They stay in memory until you change names or reload the page and never transfer to a named pilot. Guest flight stats stay local.
 
 ### Records and leaderboard
 
-**Stats / Best** shows your personal high score, longest flight, most kills in a run, highest speed, longest uninterrupted time without overheating and total games started. Restarts count as new games. Tutorials are excluded. **Reset High Score** clears just your local best after confirmation.
+**Stats / Best** shows your personal high score, longest flight, most kills in a run, highest speed, longest stretches without firing and without an asteroid impact, and total games started. Each streak can start at launch or after the last shot or impact. Restarts count as new games. Tutorials are excluded.
+
+**Reset High Score** clears just your local best after confirmation. At zero, the button changes to **Reset All**. Confirming clears the selected pilot's local records, achievements, game count and tutorial history. The name, shared leaderboard scores, other pilots and game preferences are preserved.
 
 Run `npm start` with Node.js and open [the local game](http://127.0.0.1:8080/). The server accepts `HOST` and `PORT` environment variables. Players connecting to the same server share a leaderboard. For an internet-wide board, host one instance with persistent writable storage for `scores.json`. Static hosting alone displays **Local Top 100**.
 
@@ -44,7 +46,13 @@ This prototype trusts client scores, accepts every difficulty and permits unlimi
 
 Spawn frequency scales with speed above the initial speed. Hard also adds one asteroid per active frame, so higher frame rates produce more asteroids. PIRATE starts four seconds after death if the flight reached 50,000 points or lasted at least five minutes. Otherwise it starts immediately.
 
-Open **Settings** to toggle fullscreen, mute music or adjust Music and Sound independently. Drag each slider or use Left and Right in 5% steps. Audio and keyboard preferences are saved in this browser.
+On the main menu, press **C** for color, **D** for difficulty, **H** for health or **A** for ammo. **L** opens the leaderboard, **N** edits your name, **S** opens statistics and **K** opens settings. Hold **T** for three seconds to launch the tutorial. **M** toggles music and **F** toggles fullscreen on the main menu and in Settings.
+
+Press **M** to toggle music during gameplay, the tutorial, pause or game over. If you assigned M to a gameplay action, use **Shift+M** for music. Sound effects keep their own volume.
+
+Press **P** on the main menu to play. During a flight or tutorial, press **P** to pause gameplay and audio, then press it again to resume. While paused, press **Esc** to request a return to the menu. Click **Confirm** or select it with the arrows and press Enter to end the flight and save its records. **Cancel** or Esc keeps the flight paused. You can rebind Pause in **Keyboard Config**. If your old layout already uses P, Pause takes an unused default key instead. The menu shortcut stays P.
+
+Open **Settings** to toggle fullscreen, turn **Music** on or off or adjust Music and Sound independently. Drag each slider or use Left and Right in 5% steps. Audio preferences are shared in this browser. Keyboard layouts are saved separately for each pilot, including guests. Pilots without a saved layout start with the previous browser-wide bindings.
 
 In **Keyboard Config**, select an action and press its new key. Reusing an assigned key swaps the two actions. Escape cancels. Arrow keys always steer. The fire key also returns to the menu after death. Current controls appear under Settings on the main screen.
 
@@ -196,9 +204,9 @@ Red means earned in a previous run. Yellow means earned in this run. Locked achi
 
 ### Sky search
 
-Hold the center of the sight within four native pixels of the same star for two uninterrupted seconds. Lower-right 7 helps you aim at any star. Top C lights for 0.7 seconds for each new landmark and stays on from the tenth onward. Repeated sightings do not count. The starting view faces Orion.
+Hold the center of the sight within four native pixels of the same star for two uninterrupted seconds. Any star in a listed constellation counts. Lower-right 7 detects any star. Top C flashes yellow for a new constellation or red for a repeat for 0.7 seconds. After ten distinct finds in one run it stays yellow between flashes. The starting view faces Orion.
 
-| Landmark | Aim at |
+| Landmark | Example star |
 |---|---|
 | North Star / Ursa Minor | Polaris |
 | Orion | Betelgeuse |
@@ -218,4 +226,4 @@ Hold the center of the sight within four native pixels of the same star for two 
 | Boötes | Arcturus |
 | Big Dipper / Ursa Major | Dubhe |
 
-The sky uses the [D3-Celestial star catalogue](https://github.com/ofrohn/d3-celestial/blob/master/data/stars.6.json). Landmark IDs in Config.SKY_TARGETS follow the table order and refer to zero-based entries in js/starCatalog.js.
+The sky uses the [D3-Celestial star catalogue](https://github.com/ofrohn/d3-celestial/blob/master/data/stars.6.json) and [constellation boundaries](https://github.com/ofrohn/d3-celestial/blob/master/data/constellations.bounds.json). Config.SKY_TARGETS identifies each group by its example star. The member indices in js/landmarks.js refer to js/starCatalog.js.

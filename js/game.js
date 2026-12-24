@@ -38,7 +38,7 @@ export class Game {
      * Generates the starting asteroid field
      */
     restart() {
-        if (this.guest) this.achievements.clear();
+        this.paused = false;
         this.deathTime = 0;
         this.impacts = [];
         this.stars = createStars();
@@ -47,7 +47,7 @@ export class Game {
         this.asteroidsDestoryed = 0;
         this.speed       = Config.INITIAL_SPEED;
         this.elapsedTime        = 0;
-        this.coolTime = this.longestCool = 0;
+        this.longestWithoutShooting = this.longestWithoutHit = 0;
         this.peakSpeed = this.speed;
         this.ammo = this.settings.ammo;
         this.health = this.settings.health;
@@ -76,6 +76,7 @@ export class Game {
      * @param {number} deltaTime - current time difference.
      */
     update(deltaTime) {
+        if (this.paused) return;
         for (const impact of this.impacts) impact.age += deltaTime;
         if (this.impacts.length) {
             const duration = Config.EXPLOSION_FRAMES * Config.EXPLOSION_FRAME_DURATION;
@@ -103,10 +104,10 @@ export class Game {
         const best = Math.floor(this.highScore);
         this.handleDifficulty(deltaTime);
         this.peakSpeed = Math.max(this.peakSpeed, this.speed);
-        if (this.ammo > 0 || this.settings.ammo === 0) {
-            this.coolTime += deltaTime;
-            this.longestCool = Math.max(this.longestCool, this.coolTime);
-        }
+        // Include the interval ending on this frame, even on a fatal impact.
+        this.longestWithoutShooting = Math.max(this.longestWithoutShooting,
+            this.elapsedTime - Math.max(0, this.panel.lastShot));
+        this.longestWithoutHit = Math.max(this.longestWithoutHit, this.elapsedTime - this.panel.hit);
         if (Math.floor(this.speed) > speed) this.panel.speed = this.elapsedTime;
         this.handleMovement(deltaTime);
         this.handleAmmo(deltaTime);
@@ -155,6 +156,25 @@ export class Game {
         }
     }
     get trackAchievements() { return true; }
+    togglePause() {
+        if (!this.alive) return;
+        this.paused = !this.paused;
+        const ctx = this.sounds?.context;
+        if (ctx) {
+            const change = this.paused ? ctx.suspend() : ctx.resume();
+            change.catch(error => console.warn("Audio pause unavailable", error));
+        }
+    }
+
+    drawPause() {
+        const r = this.renderer;
+        r.rect(110, 115, 240, 90, "#00AAAA");
+        r.rect(112, 117, 236, 86, "#000000");
+        r.text("PAUSED", 230, 138, "#FFFF55", 2);
+        r.text("PRESS " + keyName(this.input,"KeyP") + " TO RESUME", 230, 166, "#FFFFFF");
+        r.text("ESC FOR MENU", 230, 187, "#55FFFF");
+    }
+
     restartAfterDeath() {
         this.sounds?.stop?.();
         this.restart();
@@ -378,7 +398,6 @@ export class Game {
         this.ammo--;
         this.panel.lastShot = this.elapsedTime;
         if (!this.ammo) {
-            this.coolTime = 0;
             this.panel.hot = true;
             this.panel.auto = null;
         }

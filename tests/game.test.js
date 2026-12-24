@@ -459,11 +459,12 @@ test("menu labels are compact and diagonal corners are outside the buttons", () 
     const menu = new Menu(new Set());
     const words = [];
     menu.draw({ clear(){}, starfield(){}, rect(){}, text(value){ words.push(value); } }, 0);
-    assert.ok(words.join("").includes("COLOR:REDDIFF:NORMALHP:3AMMO:10START GAME"));
+    assert.ok(words.join("").includes("COLOR:REDDIFF:NORMALHP:3AMMO:10START"));
+    assert.ok(words.includes("START"));
     assert.equal(menu.hit(38,111), undefined);
-    assert.equal(menu.hit(173,134), undefined);
+    assert.equal(menu.hit(213,134), undefined);
     assert.equal(menu.hit(38,134), "color");
-    assert.equal(menu.hit(173,111), "color");
+    assert.equal(menu.hit(213,111), "color");
 });
 
 test("ammo gauge and both recharge strips follow the selected capacity", () => {
@@ -631,6 +632,37 @@ test("impact and hull lamps prioritize death and last HP", () => {
     impact(g);
     assert.equal(lights(g)[0][11], false);
     assert.equal(lights(g)[1][9], true);
+});
+
+import { landmarks, landmarkByStar } from "../js/landmarks.js";
+
+test("sky search counts constellations once and distinguishes repeat sightings", () => {
+    const g = setup();
+    const background = g.stars.find(s => !landmarkByStar.has(s.id));
+    const catalogIds = new Set(g.stars.map(s => s.id));
+    const aim = (id, seconds) => {
+        g.stars = [{ id, x: 1, y: .01, z: 0 }, { id: background.id, x: 1, y: 0, z: 0 }];
+        g.elapsedTime = seconds;
+        updateInstruments(g);
+        let color;
+        drawDiodes({ rect(x,y,w,h,c) { if (x === 268 && y === 6) color = c; } }, g);
+        return color;
+    };
+    assert.equal(landmarks.length, 17);
+    landmarks.forEach((group, i) => {
+        assert.ok(group.stars.includes(group.id));
+        for (const id of group.stars) {
+            assert.ok(catalogIds.has(id));
+            assert.equal(landmarkByStar.get(id), group);
+        }
+        const other = group.stars.find(id => id !== group.id);
+        aim(other, i*6);
+        assert.equal(aim(other, i*6+2), "#FFFF55");
+        assert.equal(g.achievements.has(11), i >= 9);
+        aim(group.id, i*6+3);
+        assert.equal(aim(group.id, i*6+5), "#FF5555");
+        assert.equal(g.panel.found.size, i+1);
+    });
 });
 
 test("landmarks require continuous aim and cannot be counted twice", () => {
@@ -1021,6 +1053,131 @@ test("effects use independent live volume", () => {
 
 import { Preferences, keyName } from "../js/preferences.js";
 import { Input } from "../js/input.js";
+
+test("paused exit defaults to cancel and requires explicit confirmation", () => {
+    const menu = new Menu(new Set([3]));
+    menu.activate("quit");
+    const labels = [];
+    menu.drawQuit({rect(){},text:value=>labels.push(value)});
+    assert.deepEqual(labels,["Do you want to return to the menu?","CANCEL","CONFIRM"]);
+    assert.equal(menu.focus,"cancel");
+    assert.equal(menu.activate(undefined),undefined);
+    assert.equal(menu.activate("start"),undefined);
+    assert.equal(menu.page,"quit");
+    assert.equal(menu.activate(menu.focus),"stayPaused");
+    menu.activate("quit");
+    menu.move(1);
+    assert.equal(menu.activate("cancel"),"stayPaused");
+    menu.activate("quit");
+    menu.move(1);
+    assert.equal(menu.activate(menu.focus),"leaveGame");
+    assert.equal(menu.page,"main");
+    assert.equal(menu.focus,"start");
+    menu.activate("quit");
+    assert.equal(menu.activate(menu.hit(292,184)),"leaveGame");
+    assert.ok(menu.saved.has(3));
+});
+
+test("P starts a flight and pause freezes gameplay, tutorial and audio until resumed", () => {
+    const menu = new Menu(new Set());
+    const play = menu.shortcut({code:"KeyP"});
+    menu.activate(play);
+    assert.equal(menu.page,"warning");
+    menu.page = "main";
+    menu.seen = true;
+    assert.equal(menu.activate(play),"start");
+    const calls = [];
+    const g = setup();
+    g.sounds = {context:{
+        async suspend(){ calls.push("pause"); },
+        async resume(){ calls.push("resume"); }
+    }};
+    g.togglePause();
+    g.update(3);
+    assert.equal(g.elapsedTime,0);
+    g.togglePause();
+    g.sounds = null;
+    g.update(.1);
+    assert.equal(g.elapsedTime,.1);
+    assert.deepEqual(calls,["pause","resume"]);
+    g.alive = false;
+    g.togglePause();
+    assert.equal(g.paused,false);
+    const t = new Tutorial(null,{},g.input);
+    t.togglePause();
+    t.update(3);
+    assert.equal(t.age,0);
+});
+
+test("older layouts using P keep their action and get a free pause key", () => {
+    const keys = {KeyW:"KeyW",KeyA:"KeyA",KeyS:"KeyS",KeyD:"KeyD",Space:"KeyP",KeyR:"KeyR"};
+    const prefs = new Preferences({getItem:()=>JSON.stringify({bindings:keys})});
+    assert.equal(prefs.bindings.Space,"KeyP");
+    assert.equal(prefs.bindings.KeyP,"Space");
+});
+
+test("menu shortcuts respect text input, capture, modifiers and repeats", () => {
+    const m = new Menu(new Set());
+    const command = (key, extra) => m.shortcut({code:"Key"+key,...extra});
+    assert.deepEqual([..."CDHALNSKMFT"].map(key=>command(key)), [
+        "color","difficulty","health","ammo","board","name","stats","settings","mute","fullscreen","tutorial"
+    ]);
+    assert.equal(command("T",{repeat:true}),undefined);
+    assert.equal(command("L",{ctrlKey:true}),undefined);
+    m.activate(command("M"));
+    assert.equal(m.prefs.muted,true);
+    assert.equal(m.focus,"start");
+    assert.equal(m.activate(command("F")),"fullscreen");
+    m.activate(command("N"));
+    assert.equal(command("M"),undefined);
+    m.activate("cancel");
+    m.activate(command("K"));
+    assert.equal(command("M"),"mute");
+    m.activate("keyboard");
+    m.activate("KeyW");
+    assert.equal(command("F"),undefined);
+});
+
+test("pilot keyboard layouts survive switching and reload without changing the legacy layout", () => {
+    const data = new Map();
+    const storage = { getItem:k=>data.get(k), setItem:(k,v)=>data.set(k,v) };
+    const old = new Preferences(storage);
+    old.capture = "Space";
+    old.bind("KeyP");
+    const prefs = new Preferences(storage,"Pilot");
+    const bindings = prefs.bindings;
+    assert.equal(bindings.Space,"KeyP");
+    prefs.capture = "Space";
+    prefs.bind("KeyM");
+    prefs.selectPlayer("?ANONYM?");
+    assert.equal(bindings.Space,"KeyP");
+    prefs.resetKeys();
+    prefs.selectPlayer("Pilot");
+    assert.equal(bindings.Space,"KeyM");
+    assert.equal(new Preferences(storage,"Pilot").bindings.Space,"KeyM");
+    assert.equal(new Preferences(storage,"?ANONYM?").bindings.Space,"Space");
+    assert.equal(new Preferences(storage,"Other").bindings.Space,"KeyP");
+});
+
+test("in-game music shortcut shares menu mute state and respects custom M controls", () => {
+    const data = new Map();
+    const storage = { getItem:k=>data.get(k), setItem:(k,v)=>data.set(k,v) };
+    const menu = new Menu(new Set());
+    const prefs = menu.prefs = new Preferences(storage,"Pilot");
+    const key = { code:"KeyM" };
+    assert.ok(prefs.musicShortcut(key));
+    assert.ok(!prefs.musicShortcut({...key,ctrlKey:true}));
+    prefs.setVolume("music",45);
+    prefs.setVolume("sound",70);
+    prefs.toggleMusic();
+    assert.ok(new Preferences(storage,"Pilot").muted);
+    menu.activate("mute");
+    assert.deepEqual([prefs.muted,prefs.music,prefs.sound],[false,45,70]);
+    prefs.capture = "Space";
+    prefs.bind("KeyM");
+    assert.ok(!prefs.musicShortcut(key));
+    assert.ok(prefs.musicShortcut({...key,shiftKey:true}));
+});
 
 test("settings layout, audio levels, mute and navigation", () => {
     const menu = new Menu(new Set());

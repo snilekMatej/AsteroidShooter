@@ -26,7 +26,7 @@ const sounds = new Sounds();
 const music = new Music();
 // Browser audio can require a click, tap or keypress before the menu is audible.
 function unlockAudio() {
-    if (sounds.context?.state !== "running") sounds.unlock();
+    if (!game?.paused && sounds.context?.state !== "running") sounds.unlock();
 }
 window.addEventListener("pointerdown", unlockAudio);
 window.addEventListener("keydown", unlockAudio);
@@ -35,7 +35,7 @@ try { storage = window.localStorage; } catch { /* use the session cache */ }
 const profiles = new Profiles(storage);
 const menu = new Menu(profiles.current.awards);
 menu.board = new Leaderboard(storage);
-const prefs = menu.prefs = new Preferences(storage);
+const prefs = menu.prefs = new Preferences(storage, profiles.name);
 input.bindings = prefs.bindings;
 function applyAudio() {
     music.setVolume(prefs.muted ? 0 : prefs.music / 100);
@@ -57,10 +57,37 @@ function save() {
 syncProfile();
 
 let game = null, loading = true;
+let tutorialTimer;
+function cancelTutorialHold() {
+    clearTimeout(tutorialTimer);
+    tutorialTimer = undefined;
+}
+window.addEventListener("keyup", event => {
+    if (event.code === "KeyT") cancelTutorialHold();
+});
+window.addEventListener("blur", cancelTutorialHold);
 async function activate(id, direction) {
-    if (game || loading) return;
+    if (loading || (game && menu.page !== "quit")) return;
+    cancelTutorialHold();
     const action = menu.activate(id, direction);
+    if (action === "leaveGame") {
+        saveBest();
+        sounds.stop();
+        game.togglePause();
+        game = null;
+        input.update();
+        return;
+    }
+    if (action === "stayPaused") {
+        canvas.style.cursor = "default";
+        return;
+    }
     if (action === "refresh") menu.board.refresh(profiles.name,profiles.current);
+    if (action === "clearAll") {
+        profiles.resetAll();
+        menu.board.local.delete(profiles.name);
+        syncProfile();
+    }
     if (action === "clearBest") {
         profiles.current.best = 0;
         save();
@@ -79,6 +106,7 @@ async function activate(id, direction) {
     }
     if (action === "rename") {
         profiles.select(menu.draft);
+        prefs.selectPlayer(profiles.name);
         save();
     }
     const practice = action === "tutorial";
@@ -98,11 +126,8 @@ async function activate(id, direction) {
         configCheck.then(changed => { run.configChanged = changed; });
         if (!practice) {
             game.highScore = profiles.current.best;
-            game.guest = profiles.name === anonymous;
-            if (!game.guest) {
-                game.achievements = profiles.current.awards;
-                game.onUnlock = save;
-            }
+            game.achievements = profiles.current.awards;
+            if (profiles.name !== anonymous) game.onUnlock = save;
         }
         input.update();
     } catch (error) {
@@ -136,7 +161,7 @@ canvas.addEventListener("pointerdown", event => {
 canvas.addEventListener("lostpointercapture", () => { slider = null; });
 canvas.addEventListener("pointermove", event => {
     if (slider) return slide(event);
-    if (game || loading) return;
+    if (loading || (game && menu.page !== "quit")) return;
     const id = hit(event);
     canvas.style.cursor = id === undefined ? "default" : "pointer";
     if (id !== undefined && !prefs.capture) menu.focus = id;
@@ -145,11 +170,44 @@ canvas.addEventListener("click", event => {
     const id = hit(event);
     if (id !== "music" && id !== "sound") activate(id);
 });
+// Capture before Input so Shift+M cannot also trigger a pilot's custom M action.
 window.addEventListener("keydown", event => {
-    if (game || loading) return;
+    if (!game || loading || !prefs.musicShortcut(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    unlockAudio();
+    prefs.toggleMusic();
+    applyAudio();
+}, true);
+window.addEventListener("keydown", event => {
+    if (loading) return;
+    if (game && menu.page !== "quit") {
+        if (game.paused && event.code === "Escape") {
+            event.preventDefault();
+            if (!event.repeat) menu.activate("quit");
+        } else if (event.code === input.bindings.KeyP && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            event.preventDefault();
+            if (!event.repeat) {
+                game.togglePause();
+                lastTime = undefined;
+            }
+        }
+        return;
+    }
     if (prefs.capture) {
         event.preventDefault();
         if (!event.repeat) prefs.bind(event.code);
+        return;
+    }
+    const shortcut = menu.shortcut(event);
+    if (shortcut) {
+        event.preventDefault();
+        if (shortcut === "tutorial") {
+            tutorialTimer = setTimeout(() => {
+                if (menu.page === "main" && !document.hidden) activate("tutorial");
+            }, 3000);
+        } else activate(shortcut);
         return;
     }
     const sliderFocused = menu.focus === "music" || menu.focus === "sound";
@@ -190,7 +248,10 @@ function saveBest() {
 }
 window.addEventListener("pagehide", saveBest);
 document.addEventListener("visibilitychange", () => {
-    if (document.hidden) saveBest();
+    if (document.hidden) {
+        cancelTutorialHold();
+        saveBest();
+    }
 });
 
 let lastTime;
@@ -210,8 +271,11 @@ function frame(now) {
         menu.focus = "start";
     }
     music.update(sounds.context, game);
-    if (game) game.draw();
-    else menu.draw(renderer, dt);
+    if (game) {
+        game.draw();
+        if (menu.page === "quit") menu.drawQuit(renderer);
+        else if (game.paused) game.drawPause();
+    } else menu.draw(renderer, dt);
     input.update();
     requestAnimationFrame(frame);
 }
