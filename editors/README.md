@@ -86,6 +86,9 @@ Sample rate is the number of samples per second. Bits/sample sets the precision 
 | Ctrl+Z | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Shift+click | Toggle a note in the selection |
+| Right-drag | Select notes touching the rectangle on the current channel. Hold Shift to add to the selection |
+| Left-drag selected note body | Move the group together |
+| Quick right-click | Delete one note |
 | Ctrl+A | Select all notes on the current channel |
 | Ctrl+C / Ctrl+V | Copy / paste selected notes |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy a pattern / paste as a new pattern |

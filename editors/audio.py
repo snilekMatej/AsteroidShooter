@@ -189,6 +189,16 @@ def pcm(x):
     return (x*32767).astype('<i2').tobytes()
 
 
+def music_stream(samples):
+    """Keep the mono sample format explicit even when the device is stereo."""
+    source = io.BytesIO()
+    with wave.open(source, 'wb') as f:
+        f.setparams((1, 2, RATE, 0, 'NONE', ''))
+        f.writeframes(pcm(samples))
+    source.seek(0)
+    return source
+
+
 def wav(p):
     buf = io.BytesIO()
     x = synth(p)

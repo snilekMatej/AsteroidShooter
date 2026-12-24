@@ -20,7 +20,8 @@ export class Profiles {
         this.name = playerName(value);
         this.key = prefix + "player.v1." + this.name;
         if (!this.cache.has(this.name)) {
-            const profile = { awards: new Set(), seen: false, best: 0 };
+            const profile = { awards: new Set(), seen: false, best: 0, longestSurvival: 0,
+                highestKills: 0, highestSpeed: 0, longestCool: 0, gamesPlayed: 0 };
             try {
                 const data = JSON.parse(this.read(this.key));
                 const ids = data?.awards ?? (this.name === anonymous
@@ -29,16 +30,37 @@ export class Profiles {
                     if (Number.isInteger(id) && awards[id]) profile.awards.add(id);
                 }
                 profile.seen = data?.seen === true;
+                for (const field of Object.keys(profile)) {
+                    if (typeof profile[field] === "number" && Number.isFinite(data?.[field]) && data[field] >= 0)
+                        profile[field] = field === "best" ? Math.floor(data[field]) : data[field];
+                }
             } catch { this.unavailable = true; }
             this.cache.set(this.name, profile);
         }
         this.current = this.cache.get(this.name);
     }
 
+    recordBest(score) {
+        const best = Math.floor(score);
+        if (!Number.isFinite(best) || best <= this.current.best) return;
+        this.current.best = best;
+        this.save();
+    }
+
+    recordRun(game) {
+        const p = this.current;
+        p.best = Math.max(p.best, Math.floor(game.score));
+        p.longestSurvival = Math.max(p.longestSurvival, game.elapsedTime);
+        p.highestKills = Math.max(p.highestKills, game.asteroidsDestoryed);
+        p.highestSpeed = Math.max(p.highestSpeed, Math.floor(game.peakSpeed));
+        p.longestCool = Math.max(p.longestCool, game.longestCool);
+        this.save();
+    }
+
     save() {
         try {
             this.storage.setItem(this.key, JSON.stringify({
-                awards: [...this.current.awards], seen: this.current.seen
+                ...this.current, awards: [...this.current.awards]
             }));
             this.storage.setItem(prefix+"active",this.name);
         } catch { this.unavailable = true; }

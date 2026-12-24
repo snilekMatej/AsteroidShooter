@@ -8,7 +8,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 
 import numpy as np
 import audio as au
-from editor_state import History, Clipboard, Player
+from editor_state import History, Clipboard, Player, shifted
 
 LIB = Path(__file__).resolve().parent / 'audioLib'
 BG, PANEL, GRID = '#111622', '#1b2435', '#303c51'
@@ -298,6 +298,7 @@ class Studio(tk.Tk):
 
     def build(self):
         self.drag = None
+        self.box = None
         for child in self.body.winfo_children():
             child.destroy()
         fx = self.mode == 'Effect'
@@ -343,7 +344,8 @@ class Studio(tk.Tk):
         self.canvas.pack(fill='both', expand=True, pady=5)
         for event, fn in [('<Configure>', self.draw), ('<Button-1>', self.press),
                           ('<B1-Motion>', self.move), ('<ButtonRelease-1>', self.release),
-                          ('<Button-3>', self.remove), ('<MouseWheel>', self.scroll)]:
+                          ('<Button-3>', self.right_press), ('<B3-Motion>', self.right_move),
+                          ('<ButtonRelease-3>', self.right_release), ('<MouseWheel>', self.scroll)]:
             self.canvas.bind(event, fn)
 
     def format_changed(self, fmt):
@@ -432,7 +434,7 @@ class Studio(tk.Tk):
         label(f, 'Length (1/16)')
         field(f, self.note_length, self.default_length, 5)
         button(f, 'Set selected', lambda: self.set_length(self.note_length))
-        label(row(self.body), 'Click to hear a note   ·   Drag right edge to resize   ·   Shift + wheel changes bar   ·   Length sets new notes')
+        label(row(self.body), 'Right-drag to select   ·   Drag selection to move   ·   Ctrl+C / Ctrl+V   ·   Right-click deletes   ·   Shift + wheel changes bar')
         self.timeline = ttk.Scrollbar(self.body, orient='horizontal', command=self.scroll_time)
         self.timeline.pack(side='bottom', fill='x')
 
@@ -489,7 +491,7 @@ class Studio(tk.Tk):
             return
         frames = round(au.RATE * min(.75, note[2]*15/self.p['bpm']))
         try:
-            self.player.audition(au.pcm(au.tone(shape, note[1], frames, volume)))
+            self.player.audition(au.music_stream(au.tone(shape, note[1], frames, volume)))
         except Exception as exc:
             self.status.set(f'Cannot preview note — {exc}')
 
@@ -620,12 +622,14 @@ class Studio(tk.Tk):
                     x, y = 56+(step-self.offset)*dx, 28+(self.high-pitch)*dy
                     active = j==self.channel
                     c.create_rectangle(max(56,x)+1,y+1,min(56+self.w,x+length*dx)-1,y+dy-1,
-                        fill=COLORS[j] if active else GRID,
+                        fill=FG if active and i in self.selection else COLORS[j] if active else GRID,
                         outline=FG if active and i in self.selection else COLORS[j], width=2)
                     if active:
                         c.create_line(x+length*dx-6,y+3,x+length*dx-6,y+dy-3,fill=BG)
 
     def scroll(self, e):
+        if self.box:
+            return
         if self.mode == 'Music':
             if e.state & 1:
                 self.jump(self.offset//16+(2 if e.delta<0 else 0))
@@ -646,7 +650,51 @@ class Studio(tk.Tk):
         lo, hi = au.RANGES[self.param]
         return x, round(lo*(hi/lo)**f if lo==20 else lo+(hi-lo)*f, 2)
 
+    def right_press(self, e):
+        if self.drag:
+            return
+        if self.mode == 'Effect':
+            return self.remove(e)
+        if 56 <= e.x < 56+self.w and 28 <= e.y < 28+self.h:
+            self.stop()
+            self.focus_set()
+            self.box = (e.x, e.y, e.time, self.selection.copy(), bool(e.state & 1))
+            self.box_moved = False
+
+    def right_move(self, e):
+        if not self.box:
+            return
+        x, y, _, previous, add = self.box
+        if not self.box_moved and max(abs(x-e.x), abs(y-e.y)) < 4:
+            return
+        self.box_moved = True
+        left, right = sorted((x, min(56+self.w, max(56, e.x))))
+        top, bottom = sorted((y, min(28+self.h, max(28, e.y))))
+        start = self.offset+(left-56)/self.dx
+        end = self.offset+(right-56)/self.dx
+        self.selection = previous.copy() if add else set()
+        for i, (step,pitch,length) in enumerate(self.notes):
+            row_y = 28+(self.high-pitch)*self.dy
+            if step < end and step+length > start and row_y < bottom and row_y+self.dy > top:
+                self.selection.add(i)
+        self.draw()
+        self.canvas.create_rectangle(left,top,right,bottom,outline=MINT,width=2,
+                                     dash=(5,3),tags='selection_box')
+        self.status.set(f'{len(self.selection)} notes selected   ·   Ctrl+C to copy')
+
+    def right_release(self, e):
+        if not self.box:
+            return
+        self.right_move(e)
+        x, y, time, _, _ = self.box
+        self.box = None
+        self.canvas.delete('selection_box')
+        if not self.box_moved and e.time-time < 400 and 56 <= e.x < 56+self.w:
+            self.remove(e)
+
     def press(self, e):
+        if self.box:
+            return
         self.stop()
         self.focus_set()
         i = self.hit(e)
@@ -818,6 +866,13 @@ class Studio(tk.Tk):
 
     def key(self, e):
         k, ctrl, shift = e.keysym.lower(), e.state&4, e.state&1
+        if self.box:
+            if k == 'escape':
+                self.selection = self.box[3]
+                self.box = None
+                self.draw()
+                self.status.set('Selection cancelled')
+            return 'break'
         if self.drag and self.drag[1]=='point':
             if k in ('x','y'):
                 self.axis = None if self.axis == k else k
@@ -903,11 +958,7 @@ class Studio(tk.Tk):
                     self.play_ends = np.cumsum([au.bars(self.p,n) for n in self.playlist])
                     samples = au.music(self.p, self.playlist)
                     samples = samples[round(self.play_start*au.RATE*240/self.p['bpm']):]
-                    source = io.BytesIO()
-                    with au.wave.open(source, 'wb') as f:
-                        f.setparams((1,2,au.RATE,0,'NONE',''))
-                        f.writeframes(au.pcm(samples))
-                    source.seek(0)
+                    source = au.music_stream(samples)
                 self.player.play(source, self.loop.get())
             self.transport.configure(text='Resume' if self.player.paused else 'Pause')
         except Exception as exc:

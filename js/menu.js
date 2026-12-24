@@ -1,5 +1,7 @@
 import { Config, menuSettings } from "./config.js";
+import { Preferences, actions, optionRows, drawOption, keyName } from "./preferences.js";
 import { awards } from "./diodes.js";
+import { pageSize } from "./leaderboard.js";
 
 const fields = ["color", "difficulty", "health", "ammo"];
 const labels = ["COLOR", "DIFF", "HP", "AMMO"];
@@ -33,7 +35,9 @@ function star(r, x, y, color) {
 export class Menu {
     constructor(saved, { host = true, taken = new Set() } = {}) {
         this.saved = saved;
+        this.prefs = new Preferences();
         this.name = "?ANONYM?";
+        this.best = 0;
         this.seen = false;
         this.host = host;
         this.taken = taken;
@@ -73,6 +77,10 @@ export class Menu {
     }
 
     controls() {
+        if (this.page === "board") return [["prev",50,268,98,26],["back",170,268,120,26],["next",312,268,98,26]];
+        if (this.page === "stats") return [["back",66,263,112,28],["resetBest",190,263,204,28]];
+        if (this.page === "resetBest") return [["cancel",112,169,112,30],["erase",236,169,112,30]];
+        if (this.page === "settings" || this.page === "keyboard") return optionRows(this.page);
         if (this.page === "warning") return [["tutorial",82,174,140,30],["skip",238,174,140,30]];
         if (this.page === "name") return [["apply",112,177,112,28],["cancel",236,177,112,28]];
         if (this.page === "reset") return [["cancel",112,169,112,30], ["confirm",236,169,112,30]];
@@ -82,6 +90,9 @@ export class Menu {
             ["start",104,249,252,34],
             ["tutorial",162,289,136,24],
             ["name",246,111,176,31],
+            ["settings",246,150,176,30],
+            ["board",246,186,176,24],
+            ["stats",246,215,176,24],
             ...awards.map((_,i) => [i,62+i*24,4,24,24]),
             ["reset",383,4,26,24]
         ];
@@ -104,6 +115,43 @@ export class Menu {
     activate(id, direction = 1) {
         if (id === undefined) return;
         this.focus = id;
+        const p = this.prefs;
+        p.notice = "";
+        p.capture = null;
+        if (id === "stats" || id === "board" || id === "resetBest") {
+            this.page = id;
+            this.focus = id === "resetBest" ? "cancel" : "back";
+            return id === "board" ? "refresh" : undefined;
+        }
+        if (this.page === "board" && (id === "prev" || id === "next")) {
+            const pages = Math.ceil(this.board.data.rows.length / pageSize) || 1;
+            this.board.page = (this.board.page + (id === "next" ? 1 : pages-1)) % pages;
+            return;
+        }
+        if (this.page === "resetBest") {
+            this.page = "stats";
+            this.focus = "back";
+            return id === "erase" ? "clearBest" : undefined;
+        }
+        if (id === "settings" || id === "keyboard") {
+            this.page = id;
+            this.focus = this.controls()[0][0];
+            return;
+        }
+        if (this.page === "settings" || this.page === "keyboard") {
+            if (id === "back" || id === "cancel") {
+                this.focus = this.page;
+                this.page = this.page === "keyboard" ? "settings" : "main";
+            } else if (id === "music" || id === "sound") {
+                p.setVolume(id, p[id]+direction*5);
+            } else if (id === "mute") {
+                p.muted = !p.muted;
+                p.save();
+            } else if (id === "fullscreen") return "fullscreen";
+            else if (id === "defaults") p.resetKeys();
+            else if (id in actions) p.capture = id;
+            return;
+        }
         if (fields.includes(id)) this.cycle(id, direction);
         else if (typeof id === "number") {
             this.page = "awards";
@@ -148,7 +196,43 @@ export class Menu {
             r.rect(x,y,w,h,ink);
             r.rect(x+1,y+1,w-2,h-2,black);
         };
-        if (this.page === "warning") {
+        const options = this.page === "settings" || this.page === "keyboard";
+        if (options) {
+            box(36,6,388,308,teal);
+            const keys = this.page === "keyboard";
+            r.text(keys ? "KEYBOARD CONFIG" : "SETTINGS",230,28,yellow,2);
+            r.text(this.prefs.notice || (keys ? "ARROW KEYS ALWAYS STEER" : "DRAG SLIDERS OR USE LEFT / RIGHT"),230,279,cyan);
+            r.text(this.prefs.capture ? "ESC CANCELS   /   USED KEYS SWAP" : "ESC TO RETURN",230,297,grey);
+        } else if (this.page === "board") {
+            box(30,10,400,300,teal);
+            const {connected, data, page} = this.board;
+            const start = page * pageSize;
+            r.text(connected ? "GLOBAL TOP 100" : "LOCAL TOP 100",230,36,yellow,2);
+            r.text("RANK   PILOT                 SCORE",230,63,cyan);
+            data.rows.slice(start,start+pageSize).forEach(([name,score],i) => {
+                const row = String(start+i+1).padStart(3)+"    "+name.padEnd(12)+String(score).padStart(15);
+                r.text(row,230,82+i*16,name === this.name ? yellow : white);
+            });
+            if (!data.rows.length) r.text("NO SCORES YET",230,146,grey);
+            const status = data.rank ? "#" + data.rank + "   FIRST +" + data.toFirst +
+                (data.rank > 100 ? "   TOP 100 +" + data.toTop : "") :
+                data.count >= 1000 ? "BOARD FULL" : "PLAY TO RANK";
+            r.text(status,230,248,cyan);
+        } else if (this.page === "stats") {
+            box(38,14,384,294,teal);
+            r.text("PILOT RECORDS",230,44,yellow,2);
+            r.text(this.name,230,71,cyan);
+            const s = this.stats;
+            const time = t => Math.floor(t/60)+"m "+Math.floor(t%60)+"s";
+            const records = [["HIGH SCORE",s.best],["LONGEST FLIGHT",time(s.longestSurvival)],
+                ["MOST KILLS",s.highestKills],["TOP SPEED",s.highestSpeed],
+                ["WITHOUT OVERHEATING",time(s.longestCool)],["GAMES PLAYED",s.gamesPlayed]];
+            records.forEach(([label,value],i) => r.text(label.padEnd(22)+String(value).padStart(12),230,102+i*25,white));
+        } else if (this.page === "resetBest") {
+            box(50,99,360,122,red);
+            r.text("RESET PERSONAL HIGH SCORE?",230,124,red);
+            r.text("Shared scores stay on the board.",230,146,white);
+        } else if (this.page === "warning") {
             box(60,98,340,125,teal);
             r.text("FIRST FLIGHT?",230,124,yellow,2);
             r.text("Try the cockpit tutorial before launch.",230,151,white);
@@ -178,6 +262,12 @@ export class Menu {
             r.text("ASTEROID SHOOTER",233,74,teal,3);
             r.text("ASTEROID SHOOTER",230,71,white,3);
             r.rect(104,91,252,1,teal);
+            const p = this.prefs;
+            const steer = ["KeyW","KeyA","KeyS","KeyD"].map(k => keyName(p,k)).join(" ");
+            const summary = steer.length <= 14 ? steer + " / ARROWS" : "ARROWS / CUSTOM KEYS";
+            r.text(summary,82,301,grey);
+            r.text("FIRE " + keyName(p,"Space"),378,293,white);
+            r.text("RESTART " + keyName(p,"KeyR"),378,308,grey);
         }
         for (const [id,x,y,w,h] of this.controls()) {
             const selected = id === this.focus;
@@ -190,6 +280,10 @@ export class Menu {
             }
             const ink = selected ? yellow : id === "confirm" ? red : teal;
             button(r,x,y,w,h,ink);
+            if (options) {
+                drawOption(r, this.prefs, id, cy, selected ? yellow : cyan);
+                continue;
+            }
             const i = fields.indexOf(id);
             if (i >= 0) {
                 const value = (this.selection[id] ?? Object.keys(Config.MENU[id])[0]).split(" ")[0].toUpperCase();
@@ -198,7 +292,8 @@ export class Menu {
                 r.text(value,cx+prefix.length*4,cy,i === 0 ? this.settings.color : white);
             } else {
                 const label = { name: "NAME:" + this.name, apply: "SAVE", skip: "IGNORE", start: "START GAME", cancel: "CANCEL", confirm: "RESET", back: "BACK",
-                    tutorial: "TUTORIAL",  }[id];
+                    board: "LEADERBOARD", stats:"STATS / BEST "+this.best, resetBest:"RESET HIGH SCORE",
+                    erase:"RESET",prev:"< PREV",next:"NEXT >",tutorial: "TUTORIAL", settings: "SETTINGS" }[id];
                 r.text(label,cx,cy,selected ? yellow : cyan,id === "start" ? 2 : 1);
             }
         }

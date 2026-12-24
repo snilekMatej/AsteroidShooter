@@ -28,11 +28,27 @@ console.log(restored.awards, restored.seen);
 localStorage.removeItem(key);
 ```
 
-Change the name and the lookup reads a different record. A missing key returns `null`. In [profiles.js](js/profiles.js), `select()` opens that record or creates an empty profile. It converts the award array to a Set so each achievement appears once. `save()` converts it back to an array before writing JSON and remembers the active name separately. In [main.js](js/main.js), `syncProfile()` points the menu at the selected player's awards. The session best stays in memory.
+Change the name and the lookup reads a different record. A missing key returns `null`. In [profiles.js](js/profiles.js), `select()` opens that record or creates an empty profile. It converts the award array to a Set so each achievement appears once. `save()` converts it back to an array before writing JSON and remembers the active name separately. In [main.js](js/main.js), `syncProfile()` points the menu at the selected player's awards and records.
 
 These are local profiles. Anyone using the same browser and site can select a name. Clearing site data erases the records. The old unnamed achievements belong to `?ANONYM?`.
 
-| Key | Action |
+### Records and leaderboard
+
+**Stats / Best** shows your personal high score, longest flight, most kills in a run, highest speed, longest uninterrupted time without overheating and total games started. Restarts count as new games. Tutorials are excluded. **Reset High Score** clears just your local best after confirmation.
+
+Run `npm start` with Node.js and open [the local game](http://127.0.0.1:8080/). The server accepts `HOST` and `PORT` environment variables. Players connecting to the same server share a leaderboard. For an internet-wide board, host one instance with persistent writable storage for `scores.json`. Static hosting alone displays **Local Top 100**.
+
+The shared board receives the pilot name and personal best on death or when leaving the page during a flight. It stores one best per case-sensitive name for up to 1,000 names. Identical names share a slot, including `?ANONYM?`. Once full, existing pilots can still improve their records. Browse the top 100 in pages of ten. Outside the top 100, the gaps are points needed to match first and 100th place. Resetting a local score leaves historical shared scores intact.
+
+This prototype trusts client scores, accepts every difficulty and permits unlimited hull and ammo. Use it with trusted players. Public competitive play needs verified identities and server-side scoring.
+
+Spawn frequency scales with speed above the initial speed. Hard also adds one asteroid per active frame, so higher frame rates produce more asteroids. PIRATE starts four seconds after death if the flight reached 50,000 points or lasted at least five minutes. Otherwise it starts immediately.
+
+Open **Settings** to toggle fullscreen, mute music or adjust Music and Sound independently. Drag each slider or use Left and Right in 5% steps. Audio and keyboard preferences are saved in this browser.
+
+In **Keyboard Config**, select an action and press its new key. Reusing an assigned key swaps the two actions. Escape cancels. Arrow keys always steer. The fire key also returns to the menu after death. Current controls appear under Settings on the main screen.
+
+| Default key | Action |
 |---|---|
 | W / Up Arrow | Look up |
 | S / Down Arrow | Look down |
@@ -94,7 +110,7 @@ keeps it full and None leaves it empty. The green strips on both guns
 show progress toward the next refill. The warning lamps stay unlit.
 
 One second after a fatal hit, press R to restart or Space to return to the
-menu. Both preserve the session high score until the page reloads.
+menu. Both preserve the personal high score across reloads when browser storage is available.
 
 ## Tests
 

@@ -1,10 +1,14 @@
 import { Profiles } from "./profiles.js";
+import { Leaderboard } from "./leaderboard.js";
 import { Tutorial } from "./tutorial.js";
 import { configChanged } from "./diodes.js";
 import { Renderer } from "./renderer.js";
 import { Game } from "./game.js";
 import { Input } from "./input.js";
 import { Menu } from "./menu.js";
+import { Sounds } from "./sounds.js";
+import { Preferences, sliderX, sliderWidth } from "./preferences.js";
+import { Music } from "./music.js";
 
 const configCheck = fetch(new URL("./config.js", import.meta.url), { cache: "no-store" })
     .then(async response => {
@@ -18,12 +22,30 @@ const configCheck = fetch(new URL("./config.js", import.meta.url), { cache: "no-
 const renderer = new Renderer();
 const canvas = renderer.canvas;
 const input = new Input();
+const sounds = new Sounds();
+const music = new Music();
+// Browser audio can require a click, tap or keypress before the menu is audible.
+function unlockAudio() {
+    if (sounds.context?.state !== "running") sounds.unlock();
+}
+window.addEventListener("pointerdown", unlockAudio);
+window.addEventListener("keydown", unlockAudio);
 let storage;
 try { storage = window.localStorage; } catch { /* use the session cache */ }
 const profiles = new Profiles(storage);
 const menu = new Menu(profiles.current.awards);
+menu.board = new Leaderboard(storage);
+const prefs = menu.prefs = new Preferences(storage);
+input.bindings = prefs.bindings;
+function applyAudio() {
+    music.setVolume(prefs.muted ? 0 : prefs.music / 100);
+    sounds.setVolume(prefs.sound / 100);
+}
+applyAudio();
 function syncProfile() {
     menu.name = profiles.name;
+    menu.best = profiles.current.best;
+    menu.stats = profiles.current;
     menu.saved = profiles.current.awards;
     menu.seen = profiles.current.seen;
     menu.message = profiles.unavailable ? "SESSION ONLY - STORAGE UNAVAILABLE" : "";
@@ -38,6 +60,19 @@ let game = null, loading = true;
 async function activate(id, direction) {
     if (game || loading) return;
     const action = menu.activate(id, direction);
+    if (action === "refresh") menu.board.refresh(profiles.name,profiles.current);
+    if (action === "clearBest") {
+        profiles.current.best = 0;
+        save();
+    }
+    if (id === "music" || id === "mute" || id === "sound") applyAudio();
+    if (action === "fullscreen") {
+        try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen();
+        } catch { prefs.notice = "FULLSCREEN UNAVAILABLE"; }
+        return;
+    }
     if (action === "clear") {
         profiles.current.awards.clear();
         save();
@@ -52,10 +87,12 @@ async function activate(id, direction) {
     canvas.style.cursor = "default";
     const settings = menu.settings;
     try {
-        await renderer.loadCockpit(settings.color);
+        await Promise.all([sounds.enable(), renderer.loadCockpit(settings.color)]);
         const Mode = practice ? Tutorial : Game;
         game = new Mode(renderer, settings, input);
+        game.sounds = sounds;
         profiles.current.seen = true;
+        if (!practice) profiles.current.gamesPlayed++;
         save();
         const run = game;
         configCheck.then(changed => { run.configChanged = changed; });
@@ -78,15 +115,42 @@ function hit(event) {
     return menu.hit((event.clientX - rect.left) * canvas.width / rect.width,
         (event.clientY - rect.top) * canvas.height / rect.height);
 }
+let slider;
+function slide(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    prefs.setVolume(slider, 100*(x-sliderX)/sliderWidth);
+    applyAudio();
+}
+canvas.addEventListener("pointerdown", event => {
+    if (game || loading || event.button !== 0) return;
+    const id = hit(event);
+    if (id !== "music" && id !== "sound") return;
+    slider = menu.focus = id;
+    canvas.setPointerCapture(event.pointerId);
+    slide(event);
+});
+canvas.addEventListener("lostpointercapture", () => { slider = null; });
 canvas.addEventListener("pointermove", event => {
+    if (slider) return slide(event);
     if (game || loading) return;
     const id = hit(event);
     canvas.style.cursor = id === undefined ? "default" : "pointer";
-    if (id !== undefined) menu.focus = id;
+    if (id !== undefined && !prefs.capture) menu.focus = id;
 });
-canvas.addEventListener("click", event => activate(hit(event)));
+canvas.addEventListener("click", event => {
+    const id = hit(event);
+    if (id !== "music" && id !== "sound") activate(id);
+});
 window.addEventListener("keydown", event => {
-    if (game || loading || event.repeat) return;
+    if (game || loading) return;
+    if (prefs.capture) {
+        event.preventDefault();
+        if (!event.repeat) prefs.bind(event.code);
+        return;
+    }
+    const sliderFocused = menu.focus === "music" || menu.focus === "sound";
+    if (event.repeat && !(sliderFocused && ["ArrowLeft","ArrowRight"].includes(event.code))) return;
     if (menu.page === "name" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (event.key === "Backspace" || /^[ -~]$/.test(event.key)) {
             if (menu.replaceName) menu.draft = "";
@@ -103,7 +167,7 @@ window.addEventListener("keydown", event => {
         case "ArrowLeft":
         case "ArrowRight": {
             const step = event.code === "ArrowLeft" ? -1 : 1;
-            if (menu.focus in menu.settings) activate(menu.focus, step);
+            if (sliderFocused || menu.focus in menu.settings) activate(menu.focus, step);
             else menu.move(step);
             break;
         }
@@ -115,15 +179,34 @@ window.addEventListener("keydown", event => {
     event.preventDefault();
 });
 
+function saveBest() {
+    if (!game || game instanceof Tutorial) return;
+    profiles.recordRun(game);
+    menu.board.refresh(profiles.name,profiles.current,true);
+    syncProfile();
+}
+window.addEventListener("pagehide", saveBest);
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) saveBest();
+});
+
 let lastTime;
 function frame(now) {
     const dt = Math.min((now - (lastTime ?? now)) / 1000, .1);
     lastTime = now;
-    if (game && game.update(dt) === "menu") {
-        if (!(game instanceof Tutorial)) profiles.current.best = game.highScore;
+    const wasAlive = game?.alive;
+    const returning = game && game.update(dt) === "menu";
+    if (wasAlive && !game.alive) saveBest();
+    if (wasAlive === false && game.alive && !(game instanceof Tutorial)) {
+        profiles.current.gamesPlayed++;
+        save();
+    }
+    if (returning) {
+        sounds.stop();
         game = null;
         menu.focus = "start";
     }
+    music.update(sounds.context, game);
     if (game) game.draw();
     else menu.draw(renderer, dt);
     input.update();

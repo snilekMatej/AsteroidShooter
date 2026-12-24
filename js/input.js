@@ -5,6 +5,7 @@
  */
 export class Input {
     constructor() {
+        this.bindings = {};
         this.keys = {};
         window.addEventListener("keydown", (event) => {
             if (!this.keys[event.code]) {
@@ -27,7 +28,7 @@ export class Input {
      * @returns {boolean} - True if the key is held down.
      */
     isKeyDown(key) {
-        return this.keys[key] === true;
+        return this.keys[this.bindings[key] ?? key] === true;
     }
     /**
      * Checks if a specified key was pressed since last update.
@@ -35,7 +36,7 @@ export class Input {
      * @returns {boolean} - True if the key was pressed since last update.
      */
     wasPressed(key) {
-        return this.pressedKeys[key] === true;
+        return this.pressedKeys[this.bindings[key] ?? key] === true;
     }
     /**
      * Updates the input state, clearing the pressed keys.

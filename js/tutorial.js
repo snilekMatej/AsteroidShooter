@@ -1,3 +1,4 @@
+import { keyName } from "./preferences.js";
 import { Game } from "./game.js";
 import { Config } from "./config.js";
 import { Asteroid } from "./asteroid.js";
@@ -137,7 +138,7 @@ export class Tutorial extends Game {
 
     drawDeathMessage(r) {
         this.caption(r,"AT 0 HP, THE GAME IS OVER",145,"#FFFF55");
-        this.caption(r,"Press SPACE to go to menu",196,"#FFFFFF");
+        this.caption(r,"Press " + keyName(this.input,"Space") + " to go to menu",196,"#FFFFFF");
     }
 
     caption(r, line, y, color) {
@@ -149,15 +150,19 @@ export class Tutorial extends Game {
     instructions() {
         const target = this.target();
         const hp = target?.initialHealth === 3 ? "GRAY ROCK: " + target.health + " HP LEFT" : "";
+        const fire = keyName(this.input,"Space");
         switch (this.stage) {
-            case "steer": return ["STEER WITH WASD OR ARROWS"];
+            case "steer": {
+                const keys = ["KeyW","KeyA","KeyS","KeyD"].map(k => keyName(this.input,k)).join(" ");
+                return ["STEER WITH " + keys + " OR ARROWS"];
+            }
             case "aim": return ["AIM AT AN ASTEROID"];
             case "shoot":
             case "second":
             case "last":
                 if (!this.ammo) return ["WAIT FOR AUTO-RELOAD"];
-                if (hp) return ["GRAY ROCKS CAN TAKE 3 HITS", hp + (this.fired ? "" : " - SPACE")];
-                if (this.stage === "shoot") return [target ? "PRESS SPACE TO SHOOT" : "AIM AT A ROCK TO FIRE"];
+                if (hp) return ["GRAY ROCKS CAN TAKE 3 HITS", hp + (this.fired ? "" : " - " + fire)];
+                if (this.stage === "shoot") return [target ? "PRESS " + fire + " TO SHOOT" : "AIM AT A ROCK TO FIRE"];
                 return [this.stage === "second" ? "DESTROY A SECOND ROCK" : "DESTROY THE LAST ROCK"];
             case "shot": return ["ONE SHOT DEALS 1 HP OF DAMAGE"];
             case "limited": return ["AMMO IS LIMITED. CHECK THE BAR."];

@@ -98,7 +98,8 @@ export function lights(game) {
 }
 
 export function drawDiodes(r, game) {
-    lights(game).forEach((panel, bank) => panel.forEach((on, i) => {
+    const current = lights(game);
+    current.forEach((panel, bank) => panel.forEach((on, i) => {
         if (bank === 2) {
             if (on || game.achievements.has(i)) {
                 r.rect(180 + 8*i, 6, 4, 4, on ? "#FFFF55" : "#FF5555");

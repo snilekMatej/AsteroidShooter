@@ -746,6 +746,25 @@ test("profiles isolate awards and warning decisions, including legacy anonymous 
     assert.equal(new Profiles(storage).current.awards.size,0);
 });
 
+test("BEST persists per pilot across reloads, lower scores and award resets", () => {
+    const data = new Map();
+    const storage = { getItem:k => data.get(k) ?? null, setItem:(k,v) => data.set(k,v) };
+    const profiles = new Profiles(storage);
+    profiles.select("Ace");
+    profiles.recordBest(51000.75);
+    profiles.recordBest(20);
+    profiles.select("Nova");
+    assert.equal(profiles.current.best,0);
+    profiles.recordBest(900);
+    const restored = new Profiles(storage);
+    assert.equal(restored.current.best,900);
+    restored.select("Ace");
+    assert.equal(restored.current.best,51000);
+    restored.current.awards.clear();
+    restored.save();
+    assert.equal(new Profiles(storage).current.best,51000);
+});
+
 test("first launch offers practice or skip and remembers a returning pilot", () => {
     const m = new Menu(new Set());
     assert.equal(m.activate("start"), undefined);
@@ -883,4 +902,148 @@ test("tutorial collision hints stay short and both death lines have black backin
     const calls = [];
     g.drawDeathMessage({rect:(...args)=>calls.push(args.at(-1)),text:s=>calls.push(s)});
     assert.deepEqual(calls,["#000000","AT 0 HP, THE GAME IS OVER","#000000","Press SPACE to go to menu"]);
+});
+
+test("each laser fires once and rock damage never overlaps the kill cue", () => {
+    const game = setup({ ammo: 3 });
+    const played = [];
+    game.sounds = { play: name => played.push(name) };
+    game.asteroids = [new Asteroid(400,0,0,2)];
+    game.shoot();
+    game.shoot();
+    game.shoot();
+    assert.deepEqual(played, ["laser_shoot","asteroid_hit","laser_shoot","asteroid_kill","laser_shoot"]);
+    game.input.isKeyDown = key => key === "Space";
+    game.input.wasPressed = key => key === "Space";
+    game.handleShooting(.1);
+    game.input.wasPressed = () => false;
+    game.handleShooting(.3);
+    assert.deepEqual(played.slice(5), ["no_ammo"]);
+});
+
+test("only collisions accepted by the game play player_hit", () => {
+    const game = setup();
+    const played = [];
+    game.sounds = { play: name => played.push(name) };
+    game.asteroids = [new Asteroid(31,500,0,1)];
+    game.update(.01);
+    assert.deepEqual(played, []);
+    impact(game);
+    assert.deepEqual(played, ["player_hit"]);
+});
+
+import { Sounds } from "../js/sounds.js";
+
+test("fatal collisions replace the hull cue with a single death sound", () => {
+    const g = setup({ health: 2 });
+    const played = [];
+    g.sounds = { play: name => played.push(name) };
+    g.asteroids = [new Asteroid(31,0,0,1), new Asteroid(31,0,0,1)];
+    g.update(.01);
+    g.update(.1);
+    assert.deepEqual(played, ["player_death"]);
+});
+
+test("diodes stay silent throughout play and death", () => {
+    const g = setup();
+    const played = [];
+    g.sounds = { play: name => played.push(name) };
+    const draw = () => drawDiodes({rect(){}},g);
+    draw();
+    g.panel.best = true;
+    draw();
+    draw();
+    g.panel.best = false;
+    draw();
+    assert.deepEqual(played, []);
+    g.alive = false;
+    g.panel.best = true;
+    draw();
+    assert.deepEqual(played, []);
+});
+
+test("effects use independent live volume", () => {
+    const s = new Sounds();
+    s.context = { state:"running",
+        createGain: () => ({ connect(){}, gain:{ setTargetAtTime(v){this.value=v;} } }),
+        createBufferSource: () => ({
+        playbackRate:{value:1}, connect(){}, start(){}, stop(){this.stopped=true;}
+    }) };
+    s.buffers.set("player_death",{});
+    s.setVolume(.35);
+    s.play("player_death");
+    assert.equal(s.output.gain.value, .35);
+    s.setVolume(0);
+    assert.equal(s.output.gain.value, 0);
+    assert.equal(s.active.size,1);
+    assert.equal([...s.active.keys()][0].playbackRate.value,1);
+    s.stop();
+    assert.equal(s.active.size,0);
+});
+
+import { Preferences, keyName } from "../js/preferences.js";
+import { Input } from "../js/input.js";
+
+test("settings layout, audio levels, mute and navigation", () => {
+    const menu = new Menu(new Set());
+    let saved;
+    const storage = { getItem: () => saved, setItem: (_, data) => { saved = data; } };
+    const prefs = menu.prefs = new Preferences(storage);
+    menu.activate(menu.hit(334,165));
+    assert.equal(menu.page, "settings");
+    assert.equal(menu.activate("fullscreen"), "fullscreen");
+    menu.activate("music",-1);
+    menu.activate("mute");
+    prefs.setVolume("sound", 25);
+    const restored = new Preferences(storage);
+    assert.deepEqual([restored.music,restored.sound,restored.muted], [95,25,true]);
+    menu.activate("mute");
+    assert.equal(prefs.music,95);
+    for (const page of ["settings","keyboard","main"]) {
+        menu.page = page;
+        const labels = [];
+        menu.draw({ clear(){}, rect(){}, starfield(){}, text(value,x,y,color,size=1) {
+            assert.equal(typeof value,"string");
+            assert.ok(x >= value.length*4*size && x+value.length*4*size <= 460, value);
+            labels.push(value);
+        } },0);
+        for (const [id,x,y,w,h] of menu.controls()) assert.equal(menu.hit(x+w/2,y+h/2),id);
+        assert.ok(labels.includes(page === "keyboard" ? "KEYBOARD CONFIG" : "SETTINGS"));
+    }
+    menu.activate("settings");
+    menu.activate("keyboard");
+    menu.activate("cancel");
+    assert.equal(menu.page, "settings");
+    menu.activate("back");
+    assert.equal(menu.page, "main");
+});
+
+test("binding changes persist, preserve arrows and update pilot prompts", () => {
+    let saved;
+    const storage = { getItem: () => saved, setItem: (_, data) => { saved = data; } };
+    const prefs = new Preferences(storage);
+    prefs.capture = "KeyW";
+    prefs.bind("ArrowLeft");
+    assert.equal(prefs.bindings.KeyW,"KeyW");
+    prefs.bind("KeyD");
+    assert.equal(prefs.bindings.KeyD,"KeyW");
+    prefs.capture = "Space";
+    prefs.bind("KeyF");
+    const input = Object.create(Input.prototype);
+    input.bindings = new Preferences(storage).bindings;
+    input.keys = { ArrowLeft:true, KeyD:true };
+    input.pressedKeys = {KeyF:true};
+    assert.ok(input.isKeyDown("ArrowLeft"));
+    assert.ok(input.isKeyDown("KeyW"));
+    assert.ok(input.wasPressed("Space"));
+    assert.equal(keyName(input,"Space"),"F");
+    const g = setup();
+    g.input = input;
+    const labels = [];
+    g.drawDeathMessage({text: v => labels.push(v)});
+    assert.ok(labels.includes("Press F to go to menu"));
+    const t = new Tutorial(null,{},input);
+    assert.match(t.instructions()[0],/D A S W/);
+    prefs.resetKeys();
+    assert.equal(new Preferences(storage).bindings.Space,"Space");
 });

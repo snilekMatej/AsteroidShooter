@@ -12,3 +12,4 @@ Desktop.ini
 
 # Dependencies (if added later)
 node_modules/
+/scores.json

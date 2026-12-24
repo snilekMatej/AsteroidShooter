@@ -59,11 +59,11 @@ class Player:
         self.start = monotonic()
         self.active = True
 
-    def audition(self, data):
+    def audition(self, source):
         self.stop()
         if not mixer.get_init():
             mixer.init(44100, -16, 1, 512)
-        self.note = mixer.Sound(buffer=data)
+        self.note = mixer.Sound(file=source)
         self.note.play()
 
     def toggle(self):

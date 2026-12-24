@@ -57,7 +57,7 @@ export const Config = {
     // Spawning
     MIN_SPAWN_INTERVAL: 0.01,
     MAX_SPAWN_INTERVAL: 0.1,
-    SPAWN_POOL: [1, 1, 1, 1, 2, 2, 2, 3, 3],
+    SPAWN_POOL: [2, 2, 2, 3, 3, 3, 4, 4, 4],
 
     // Bitmap font cell sizes in native pixels
     FONT_CELL: { width: 8, height: 14 },

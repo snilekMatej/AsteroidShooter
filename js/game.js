@@ -1,3 +1,4 @@
+import { keyName } from "./preferences.js";
 import { instruments, updateInstruments, drawDiodes } from "./diodes.js";
 import { drawCockpit, fireFrame, inWindshield, muzzles } from "./cockpit.js";
 import { Config, menuSettings } from "./config.js";
@@ -45,6 +46,8 @@ export class Game {
         this.asteroidsDestoryed = 0;
         this.speed       = Config.INITIAL_SPEED;
         this.elapsedTime        = 0;
+        this.coolTime = this.longestCool = 0;
+        this.peakSpeed = this.speed;
         this.ammo = this.settings.ammo;
         this.health = this.settings.health;
         this.panel = instruments(this, !!this.panel);
@@ -98,6 +101,11 @@ export class Game {
         const speed = Math.floor(this.speed);
         const best = Math.floor(this.highScore);
         this.handleDifficulty(deltaTime);
+        this.peakSpeed = Math.max(this.peakSpeed, this.speed);
+        if (this.ammo > 0 || this.settings.ammo === 0) {
+            this.coolTime += deltaTime;
+            this.longestCool = Math.max(this.longestCool, this.coolTime);
+        }
         if (Math.floor(this.speed) > speed) this.panel.speed = this.elapsedTime;
         this.handleMovement(deltaTime);
         this.handleAmmo(deltaTime);
@@ -146,12 +154,15 @@ export class Game {
         }
     }
     get trackAchievements() { return true; }
-    restartAfterDeath() { this.restart(); }
+    restartAfterDeath() {
+        this.sounds?.stop?.();
+        this.restart();
+    }
 
     drawDeathMessage(r) {
         r.text("GAME OVER", 230, 136, "#AA0000", Config.GAME_OVER_SCALE);
-        r.text("Press R to play again", 230, 176, "#FFFFFF");
-        r.text("Press SPACE to go to menu", 230, 196, "#FFFFFF");
+        r.text("Press " + keyName(this.input,"KeyR") + " to play again", 230, 176, "#FFFFFF");
+        r.text("Press " + keyName(this.input,"Space") + " to go to menu", 230, 196, "#FFFFFF");
     }
     /**
      * Method for updating asteroid position based on player movement inputs.
@@ -192,7 +203,8 @@ export class Game {
      * @param {number} deltaTime - current time difference.
      */
     handleSpawning(deltaTime) {
-        this.spawnTimer -= deltaTime;
+        if (this.settings.difficulty === "Hard") this.asteroids.push(Asteroid.generate());
+        this.spawnTimer -= deltaTime * Math.max(1, this.speed / Config.INITIAL_SPEED);
         while (this.spawnTimer <= 0) {
             const pool = Config.SPAWN_POOL;
             const amount = pool[randomInt(0, pool.length - 1)];
@@ -207,6 +219,7 @@ export class Game {
      * @param {number} deltaTime - current time difference.
      */
     handleAsteroids(deltaTime) {
+        const previousImpacts = this.impacts.length;
         for (let i = this.asteroids.length - 1; i >= 0; i--) {
             const asteroid = this.asteroids[i];
             asteroid.x -= this.speed * deltaTime;
@@ -232,6 +245,10 @@ export class Game {
                 }
             }
         }
+        // Simultaneous collisions share one cue, with death taking priority.
+        if (this.impacts.length > previousImpacts) {
+            this.sounds?.play(this.alive ? "player_hit" : "player_death");
+        }
     }
     acceptImpact() { return true; }
 
@@ -254,8 +271,11 @@ export class Game {
         this.shootTimer = Math.max(0, this.shootTimer - deltaTime);
         const held = this.input.isKeyDown("Space");
         if (!held || this.ammo <= 0) this.panel.auto = null;
-        if (this.ammo <= 0) return;
         const pressed = this.input.wasPressed("Space");
+        if (this.ammo <= 0) {
+            if (pressed) this.sounds?.play("no_ammo");
+            return;
+        }
         if (pressed || (held && this.shootTimer <= 0)) {
             if (!pressed && this.panel.auto === null) this.panel.auto = this.elapsedTime;
             this.shoot();
@@ -346,9 +366,11 @@ export class Game {
     }
     shoot() {
         if (this.ammo <= 0) return;
+        this.sounds?.play("laser_shoot");
         this.ammo--;
         this.panel.lastShot = this.elapsedTime;
         if (!this.ammo) {
+            this.coolTime = 0;
             this.panel.hot = true;
             this.panel.auto = null;
         }
@@ -358,6 +380,7 @@ export class Game {
         if (target !== null) {
             this.laserDistance = target.x;
             target.health--;
+            this.sounds?.play(target.health === 0 ? "asteroid_kill" : "asteroid_hit");
             if (target.health === 0) this.rewardAsteroid(target);
         }
     }
@@ -367,7 +390,7 @@ export class Game {
     drawCroshair() {
         const x = Config.WIDTH / 2;
         const y = Config.HEIGHT / 2;
-        const color = "#8F8";
+        const color = "#55FF55";
         this.renderer.line(x - 10, y, x - 3, y, color, 2);
         this.renderer.line(x + 3, y, x + 10, y, color, 2);
         this.renderer.line(x, y - 10, x, y - 3, color, 2);

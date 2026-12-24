@@ -9,5 +9,8 @@ canvas {
     max-width: min(100vw, 143.75dvh);
     height: auto;
     image-rendering: pixelated;
-    touch-action: manipulation;
+    touch-action: none;
+}
+html:fullscreen canvas {
+    width: min(100vw, 143.75dvh) !important;
 }

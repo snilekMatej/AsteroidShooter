@@ -14,6 +14,22 @@ from examples import starters
 
 
 class Formats(unittest.TestCase):
+    def test_stereo_note_pitch(self):
+        from editor_state import Player, mixer
+        with patch.dict(os.environ, {'SDL_AUDIODRIVER':'dummy'}):
+            mixer.quit()
+            mixer.init(a.RATE, -16, 2)
+            self.addCleanup(mixer.quit)
+            player = Player()
+            p = a.song()
+            p['patterns']['A'][1].append([0,69,4])
+            player.audition(a.music_stream(a.tone('Sine',69,a.RATE//2,60)))
+            self.assertAlmostEqual(player.note.get_length(), .5)
+            player.play(a.music_stream(a.music(p,['A'])))
+            for sound in (player.note, player.sound):
+                samples = np.frombuffer(sound.get_raw(),dtype='<i2')[:a.RATE:2]
+                self.assertEqual(np.abs(np.fft.rfft(samples)).argmax()*2,440)
+
     def test_wave_budget(self):
         p = a.effect()
         self.assertEqual(len(a.wav(p)), 3244)
@@ -203,6 +219,36 @@ class Interface(unittest.TestCase):
             s.undo()
             self.assertEqual(len(s.p['Frequency']),2)
             self.assertFalse(errors, errors)
+
+    def test_right_drag(self):
+        import main
+        from types import SimpleNamespace
+        s = main.Studio()
+        self.addCleanup(s.destroy)
+        s.switch('Music')
+        s.update()
+        s.notes.extend([[1,77,2],[4,75,1],[9,70,2]])
+        def mouse(event, step, row):
+            s.canvas.event_generate('<'+event+'>',x=int(56+s.dx*step),y=int(28+s.dy*row))
+            s.update()
+        mouse('Button-3',5.5,4)
+        mouse('B3-Motion',.5,.5)
+        mouse('ButtonRelease-3',.5,.5)
+        self.assertEqual(s.selection,{0,1})
+        with patch.object(s,'hear'):
+            mouse('Button-1',1.5,1.5)
+            mouse('B1-Motion',2.5,2.5)
+            mouse('ButtonRelease-1',2.5,2.5)
+        self.assertEqual(s.notes,[[2,76,2],[5,74,1],[9,70,2]])
+        s.key(SimpleNamespace(keysym='c',state=4,widget=s))
+        mouse('Button-1',10.5,-.5)
+        mouse('ButtonRelease-1',10.5,-.5)
+        s.key(SimpleNamespace(keysym='v',state=4,widget=s))
+        s.update()
+        self.assertEqual(s.notes[-2:],[[10,76,2],[13,74,1]])
+        mouse('Button-3',10.5,2.5)
+        mouse('ButtonRelease-3',10.5,2.5)
+        self.assertEqual(len(s.notes),4)
 
     def test_long_roll(self):
         import main

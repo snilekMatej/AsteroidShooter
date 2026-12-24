@@ -1,0 +1,59 @@
+{
+  "kind": "Effect",
+  "wave": "Sine",
+  "ms": 72,
+  "rate": 16000,
+  "bits": 16,
+  "Frequency": [
+    [
+      0,
+      220,
+      "Exponential"
+    ],
+    [
+      1,
+      220,
+      "Linear"
+    ]
+  ],
+  "Volume": [
+    [
+      0,
+      0.0,
+      "Smooth"
+    ],
+    [
+      0.08,
+      0.375,
+      "Smooth"
+    ],
+    [
+      0.29,
+      0.275,
+      "Exponential"
+    ],
+    [
+      0.85,
+      0.02,
+      "Smooth"
+    ],
+    [
+      1,
+      0.0,
+      "Linear"
+    ]
+  ],
+  "Duty": [
+    [
+      0,
+      25,
+      "Linear"
+    ],
+    [
+      1,
+      50,
+      "Linear"
+    ]
+  ],
+  "name": "BEEP"
+}
