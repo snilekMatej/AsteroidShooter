@@ -16,8 +16,8 @@ export const Config = {
     // Each menu maps display labels to typed values. The first entry is the default.
     MENU: {
         difficulty: { Normal: "Normal", Hard: "Hard" },
-        ammo: { "10 rounds": 10, "15 rounds": 15, "20 rounds": 20, Unlimited: Infinity, None: 0, "3 rounds": 3, "5 rounds": 5 },
-        health: { "3 HP": 3, "5 HP": 5, "10 HP": 10, Unlimited: Infinity, "1 HP": 1 },
+        ammo: { "10 rounds": 10, "15 rounds": 15, "20 rounds": 20, None: 0, "3 rounds": 3, "5 rounds": 5 },
+        health: { "3 HP": 3, "5 HP": 5, "10 HP": 10, "1 HP": 1 },
         color: {
             Red: "#FF5555", Blue: "#5555FF", Green: "#55FF55",
             Yellow: "#FFFF55", Magenta: "#FF55FF", Grey: "#AAAAAA"
